@@ -17,7 +17,6 @@
       title: 'Antes de la cirugía (prehabilitación)',
       range: 'Hasta el día de la operación',
       startDay: -100000,
-      flexTarget: 120,
       goals: [
         'Llegar a la cirugía con la rodilla "tranquila": sin hinchazón y con la extensión completa.',
         'Mantener o recuperar la flexión.',
@@ -39,7 +38,6 @@
       title: 'Protección y control de la inflamación',
       range: 'Semanas 0–2',
       startDay: 0,
-      flexTarget: 90,
       goals: [
         'Controlar el dolor y la hinchazón: hielo, elevación y compresión.',
         'Conseguir la extensión completa (rodilla totalmente recta). Es la prioridad número 1.',
@@ -60,17 +58,16 @@
       title: 'Movilidad y marcha',
       range: 'Semanas 2–6',
       startDay: 14,
-      flexTarget: 120,
       goals: [
-        'Caminar sin cojear y dejar las muletas cuando te lo autoricen.',
-        'Llegar a unos 120° de flexión.',
+        { text: 'Caminar sin cojear y dejar las muletas cuando te lo autoricen.', repair: 'Con sutura de menisco suele haber carga parcial y rodillera bloqueada hasta la semana 4–6.' },
+        { text: 'Llegar a unos 120° de flexión.', repair: 'Con sutura de menisco: respeta el límite de 90° hasta la semana 6 y después avanza hacia 120° (suele lograrse hacia la semana 8–10).' },
         'Mantener la extensión completa.',
         'Fortalecer cuádriceps, glúteos y gemelos con ejercicios de pie (cadena cerrada).',
         'Empezar a trabajar el equilibrio.'
       ],
       criteria: [
-        { id: 'p2-gait', text: 'Caminas sin muletas y sin cojear' },
-        { id: 'p2-flex', text: 'Flexión de al menos 120°' },
+        { id: 'p2-gait', text: 'Caminas sin muletas y sin cojear', repair: 'Con sutura de menisco, cuando tu cirujano autorice la carga completa.' },
+        { id: 'p2-flex', text: 'Flexión de al menos 120°', repair: 'Con sutura de menisco, 90° en la semana 6 es lo esperado: los 120° llegan más tarde.' },
         { id: 'p2-ext', text: 'Extensión completa' },
         { id: 'p2-swell', text: 'La rodilla no se hincha más después de los ejercicios' },
         { id: 'p2-stairs', text: 'Subes escaleras alternando los pies' }
@@ -82,16 +79,15 @@
       title: 'Fortalecimiento',
       range: 'Semanas 6–12',
       startDay: 42,
-      flexTarget: 130,
       goals: [
         'Ganar fuerza de forma progresiva (sentadillas, escalones, puente).',
-        'Flexión casi completa.',
+        { text: 'Flexión casi completa.', repair: 'Con sutura de menisco: sin cargar peso con la rodilla doblada más de 90° hasta los 4 meses.' },
         'Controlar la rodilla: que no se vaya hacia dentro al bajar.',
         'Mejorar el equilibrio y la propiocepción.',
         'Bicicleta con resistencia para la resistencia cardiovascular.'
       ],
       criteria: [
-        { id: 'p3-flex', text: 'Flexión casi completa (130° o más)' },
+        { id: 'p3-flex', text: 'Flexión casi completa (130° o más)', repair: 'Con sutura de menisco basta con unos 120° a las 12 semanas: la flexión completa llega después.' },
         { id: 'p3-squat', text: 'Sentadilla a 90° sin dolor y con buena técnica' },
         { id: 'p3-balance', text: 'Aguantas 30 s sobre una pierna con buen control' },
         { id: 'p3-stepdown', text: 'Bajas un escalón despacio sin que la rodilla se vaya hacia dentro' },
@@ -104,7 +100,6 @@
       title: 'Fuerza avanzada e inicio de carrera',
       range: 'Meses 3–6',
       startDay: 84,
-      flexTarget: 135,
       goals: [
         'Fuerza a una pierna (zancadas, sentadilla búlgara, sentadilla a una pierna).',
         'Empezar a correr de forma progresiva cuando cumplas los criterios.',
@@ -124,7 +119,6 @@
       title: 'Retorno al deporte',
       range: 'Meses 6–9 y más',
       startDay: 168,
-      flexTarget: 135,
       goals: [
         'Saltos a una pierna (pliometría).',
         'Cambios de dirección, agilidad y velocidad.',
@@ -164,7 +158,6 @@
     {
       id: 'hielo',
       name: 'Hielo, elevación y compresión',
-      cat: 'cuidado',
       legs: 'one',
       phases: [1, 2],
       perDay: 3,
@@ -180,7 +173,6 @@
     {
       id: 'tobillos',
       name: 'Bombeo de tobillos',
-      cat: 'cuidado',
       legs: 'any',
       phases: [1, 2],
       perDay: 4,
@@ -195,7 +187,6 @@
     {
       id: 'cuadriceps-iso',
       name: 'Contracción de cuádriceps',
-      cat: 'fuerza',
       legs: 'one',
       phases: [0, 1, 2],
       perDay: 3,
@@ -211,7 +202,6 @@
     {
       id: 'extension-pasiva',
       name: 'Extensión pasiva con talón elevado',
-      cat: 'movilidad',
       legs: 'one',
       phases: [0, 1, 2],
       perDay: 3,
@@ -228,7 +218,6 @@
     {
       id: 'rotula',
       name: 'Movilización de rótula',
-      cat: 'movilidad',
       legs: 'one',
       phases: [1, 2],
       perDay: 2,
@@ -243,7 +232,6 @@
     {
       id: 'deslizamiento-talon',
       name: 'Deslizamiento de talón (flexión)',
-      cat: 'movilidad',
       legs: 'one',
       phases: [0, 1, 2],
       perDay: 3,
@@ -262,7 +250,6 @@
     {
       id: 'elevacion-recta',
       name: 'Elevación de pierna recta',
-      cat: 'fuerza',
       legs: 'one',
       phases: [0, 1, 2],
       perDay: 2,
@@ -278,7 +265,6 @@
     {
       id: 'abduccion-cadera',
       name: 'Abducción de cadera de lado',
-      cat: 'fuerza',
       legs: 'one',
       phases: [0, 1, 2, 3],
       perDay: 1,
@@ -295,7 +281,6 @@
     {
       id: 'transferencias',
       name: 'Transferencias de peso',
-      cat: 'equilibrio',
       legs: 'both',
       phases: [2],
       perDay: 2,
@@ -307,12 +292,12 @@
         'Pasa el peso despacio de una pierna a otra, y luego de delante hacia atrás.',
         'Rodillas rectas pero sin bloquearlas.'
       ],
-      caution: 'Carga solo el peso que te haya permitido tu cirujano.'
+      caution: 'Carga solo el peso que te haya permitido tu cirujano.',
+      notes: { repair: 'Sutura de menisco: carga solo el peso que te haya permitido tu cirujano (a menudo es parcial hasta la semana 4–6).', repairUntil: 42 }
     },
     {
       id: 'marcha',
       name: 'Práctica de marcha',
-      cat: 'equilibrio',
       legs: 'both',
       phases: [2],
       perDay: 2,
@@ -326,13 +311,13 @@
         'Reduce las muletas solo cuando te autoricen: 2 → 1 → ninguna.'
       ],
       notes: {
-        repair: 'Sutura de menisco: suele indicarse carga parcial y rodillera bloqueada en extensión 4–6 semanas. Sigue la pauta de tu cirujano.'
+        repair: 'Sutura de menisco: suele indicarse carga parcial y rodillera bloqueada en extensión 4–6 semanas. Sigue la pauta de tu cirujano.',
+        repairUntil: 42
       }
     },
     {
       id: 'mini-sentadilla',
       name: 'Mini sentadilla (0–45°)',
-      cat: 'fuerza',
       legs: 'both',
       phases: [0, 2],
       perDay: 1,
@@ -343,12 +328,12 @@
         'Baja como si fueras a sentarte un poco (máximo 45°).',
         'Rodillas alineadas con el segundo dedo del pie, peso repartido en las dos piernas.',
         'Sube apretando los glúteos.'
-      ]
+      ],
+      notes: { repair: 'Sutura de menisco: hazla solo si tu cirujano ya permite cargar peso en esa pierna. Con carga parcial, apóyate más en la otra pierna y en la encimera.', repairUntil: 42 }
     },
     {
       id: 'puente',
       name: 'Puente de glúteos',
-      cat: 'fuerza',
       legs: 'both',
       phases: [0, 2, 3],
       perDay: 1,
@@ -368,7 +353,6 @@
     {
       id: 'talones',
       name: 'Elevación de talones',
-      cat: 'fuerza',
       legs: 'both',
       phases: [0, 2, 3],
       perDay: 1,
@@ -378,12 +362,12 @@
         'De pie con apoyo.',
         'Sube sobre las puntas de los dos pies, mantén 1–2 s y baja despacio.',
         'Progresión: con una sola pierna.'
-      ]
+      ],
+      notes: { repair: 'Sutura de menisco: carga solo el peso que te haya permitido tu cirujano (a menudo es parcial hasta la semana 4–6).', repairUntil: 42 }
     },
     {
       id: 'bicicleta',
       name: 'Bicicleta estática',
-      cat: 'cardio',
       legs: 'both',
       phases: [0, 2, 3, 4],
       perDay: 1,
@@ -401,12 +385,12 @@
     {
       id: 'equilibrio',
       name: 'Equilibrio a una pierna',
-      cat: 'equilibrio',
       legs: 'one',
       phases: [0, 2, 3, 4],
       perDay: 1,
       dose: '3 × 30 s',
       timer: { work: 30, rest: 15, reps: 3 },
+      gate: { repairMinDay: 42 },
       why: 'Reentrena la propiocepción: la capacidad de la rodilla de "saber" dónde está.',
       how: [
         'Junto a una encimera, apóyate en una pierna con la rodilla ligeramente flexionada.',
@@ -419,7 +403,6 @@
     {
       id: 'sentadilla',
       name: 'Sentadilla a silla',
-      cat: 'fuerza',
       legs: 'both',
       phases: [3, 4],
       perDay: 1,
@@ -438,7 +421,6 @@
     {
       id: 'subida-escalon',
       name: 'Subida a escalón',
-      cat: 'fuerza',
       legs: 'one',
       phases: [3, 4],
       perDay: 1,
@@ -453,7 +435,6 @@
     {
       id: 'bajada-escalon',
       name: 'Bajada de escalón controlada',
-      cat: 'fuerza',
       legs: 'one',
       phases: [3, 4],
       perDay: 1,
@@ -468,7 +449,6 @@
     {
       id: 'banda-lateral',
       name: 'Pasos laterales con banda',
-      cat: 'fuerza',
       legs: 'both',
       phases: [3, 4],
       perDay: 1,
@@ -483,7 +463,6 @@
     {
       id: 'peso-muerto',
       name: 'Peso muerto rumano',
-      cat: 'fuerza',
       legs: 'both',
       phases: [3, 4, 5],
       perDay: 1,
@@ -499,7 +478,6 @@
     {
       id: 'curl-isquios',
       name: 'Curl de isquiotibiales',
-      cat: 'fuerza',
       legs: 'one',
       phases: [3, 4, 5],
       perDay: 1,
@@ -518,7 +496,6 @@
     {
       id: 'extension-rodilla',
       name: 'Extensión de rodilla sentado/a',
-      cat: 'fuerza',
       legs: 'one',
       phases: [3, 4, 5],
       perDay: 1,
@@ -533,7 +510,6 @@
     {
       id: 'prensa',
       name: 'Prensa de piernas',
-      cat: 'fuerza',
       legs: 'both',
       phases: [3, 4, 5],
       perDay: 1,
@@ -552,7 +528,6 @@
     {
       id: 'plancha-lateral',
       name: 'Plancha lateral',
-      cat: 'fuerza',
       legs: 'both',
       phases: [3, 4, 5],
       perDay: 1,
@@ -570,7 +545,6 @@
     {
       id: 'sentadilla-bulgara',
       name: 'Sentadilla búlgara',
-      cat: 'fuerza',
       legs: 'both',
       phases: [4, 5],
       perDay: 1,
@@ -586,7 +560,6 @@
     {
       id: 'zancadas',
       name: 'Zancadas',
-      cat: 'fuerza',
       legs: 'both',
       phases: [4, 5],
       perDay: 1,
@@ -605,7 +578,6 @@
     {
       id: 'sentadilla-una-pierna',
       name: 'Sentadilla a una pierna a cajón',
-      cat: 'fuerza',
       legs: 'one',
       phases: [4, 5],
       perDay: 1,
@@ -621,7 +593,6 @@
     {
       id: 'carrera',
       name: 'Carrera progresiva (caminar–trotar)',
-      cat: 'cardio',
       legs: 'both',
       phases: [4, 5],
       perDay: 1,
@@ -639,7 +610,6 @@
     {
       id: 'saltos-bilaterales',
       name: 'Saltos con dos piernas y aterrizajes',
-      cat: 'pliometria',
       legs: 'both',
       phases: [4, 5],
       perDay: 1,
@@ -658,7 +628,6 @@
     {
       id: 'saltos-una-pierna',
       name: 'Saltos a una pierna',
-      cat: 'pliometria',
       legs: 'one',
       phases: [5],
       perDay: 1,
@@ -674,7 +643,6 @@
     {
       id: 'agilidad',
       name: 'Agilidad y cambios de dirección',
-      cat: 'pliometria',
       legs: 'both',
       phases: [5],
       perDay: 1,
@@ -691,7 +659,6 @@
     {
       id: 'nordicos',
       name: 'Nórdicos de isquiotibiales',
-      cat: 'fuerza',
       legs: 'both',
       phases: [5],
       perDay: 1,
@@ -707,7 +674,6 @@
     {
       id: 'prevencion',
       name: 'Calentamiento preventivo (tipo FIFA 11+)',
-      cat: 'cuidado',
       legs: 'both',
       phases: [5],
       perDay: 1,
@@ -723,14 +689,6 @@
     }
   ];
 
-  var CATEGORIES = {
-    cuidado: 'Cuidado',
-    movilidad: 'Movilidad',
-    fuerza: 'Fuerza',
-    equilibrio: 'Equilibrio y marcha',
-    cardio: 'Cardio',
-    pliometria: 'Saltos y agilidad'
-  };
 
   var RED_FLAGS = {
     emergency: [
@@ -801,7 +759,6 @@
   window.PROTOCOL = {
     PHASES: PHASES,
     EXERCISES: EXERCISES,
-    CATEGORIES: CATEGORIES,
     RED_FLAGS: RED_FLAGS,
     TIPS: TIPS,
     MENISCUS: MENISCUS,

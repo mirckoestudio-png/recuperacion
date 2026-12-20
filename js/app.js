@@ -16,10 +16,18 @@
   const modalRoot = document.getElementById('modal-root');
   const toastEl = document.getElementById('toast');
 
-  const VERSION = '2.0.1';
+  const VERSION = '2.1.0';
 
   // Estado de la interfaz (no se guarda)
-  const ui = { expanded: {}, logDate: null, lastRoute: null };
+  const ui = { expanded: {}, logDate: null, hoyDate: null, lastRoute: null };
+  const MAX_DAYS_BACK = 30; // días pasados que se pueden marcar en «Hoy»
+
+  // Plataforma: para los consejos de instalación
+  const UA = navigator.userAgent || '';
+  const IS_IOS = /iP(hone|ad|od)/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const IS_ANDROID = /Android/.test(UA);
+  const IS_STANDALONE = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  let installPrompt = null; // evento de instalación de Chrome/Android
 
   const st = () => Store.get();
 
@@ -48,7 +56,6 @@
     eyeOff: svg('<path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5.5 0 9 6 9 6a15.6 15.6 0 0 1-2.8 3.4M6.4 7.4C4.2 8.9 3 12 3 12s3.5 6 9 6c1.4 0 2.6-.3 3.7-.8"/><path d="M9.9 10a3 3 0 0 0 4.2 4.2"/>'),
     trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
-    knee: svg('<path d="M9 2.5v6.5a3.5 3.5 0 0 0 3.5 3.5h0A3.5 3.5 0 0 1 16 16v5.5"/><path d="M13 2.5v4"/><circle cx="12.5" cy="12.5" r="2.2"/>'),
     phone: svg('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>')
   };
 
@@ -58,6 +65,30 @@
     toastEl.classList.add('show');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  /**
+   * Guarda un archivo: en el móvil abre el menú de compartir (Archivos, Drive, WhatsApp…),
+   * que funciona también en la app instalada en iPhone; si no se puede, lo descarga.
+   */
+  async function saveFile(text, filename) {
+    try {
+      const file = new File([text], filename, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Copia de Rodillas' });
+        return true;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return false; // el usuario cerró el menú
+    }
+    const blob = new Blob([text], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    return true;
   }
 
   function findExercise(id) {
@@ -78,6 +109,41 @@
 
   // ─────────────────────────── Render ───────────────────────────
   function render() {
+    try {
+      renderView();
+    } catch (err) {
+      renderRecovery(err);
+    }
+  }
+
+  /** Pantalla de emergencia: si algo falla, nunca dejar la app en blanco. */
+  function renderRecovery(err) {
+    try { console.error(err); } catch (e) { /* nada */ }
+    tabbar.hidden = true;
+    appEl.innerHTML = `
+      <header class="page-head">
+        <h1>Algo no ha ido bien</h1>
+        <p class="section-sub">La app no ha podido mostrar tus datos. No se ha borrado nada.</p>
+      </header>
+      <section class="card">
+        <h2>Qué puedes hacer</h2>
+        <ol class="steps">
+          <li>Guarda una copia de tus datos, por si acaso.</li>
+          <li>Prueba a recargar la app.</li>
+          <li>Si sigue fallando, borra los datos y empieza de nuevo (o importa una copia anterior desde Ajustes).</li>
+        </ol>
+        <div class="row-actions">
+          <button class="btn primary small" data-action="export-raw">Guardar copia de mis datos</button>
+          <button class="btn ghost small" data-action="reload">Recargar</button>
+        </div>
+      </section>
+      <section class="card">
+        <button class="btn ghost danger-text small" data-action="reset">${I.trash}Borrar datos y empezar de nuevo</button>
+      </section>
+      <details class="card tip"><summary>${I.info}<span>Detalle técnico</span>${I.chevron}</summary><p>${esc(err && err.message)}</p></details>`;
+  }
+
+  function renderView() {
     const s = st();
     const route = parseRoute();
     if (!s.profile) {
@@ -92,6 +158,7 @@
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
 
+    if (route.name !== 'hoy') ui.hoyDate = null;
     const views = { hoy: viewHoy, registro: viewRegistro, progreso: viewProgreso, plan: viewPlan, ajustes: viewAjustes, perfil: viewProfile };
     appEl.innerHTML = views[route.name]();
 
@@ -113,6 +180,31 @@
   function alertCard(a) {
     const icon = a.level === 'warn' ? I.alert : I.info;
     return `<div class="callout ${a.level}">${icon}<p>${a.side ? `<b>${esc(sideName(a.side))}:</b> ` : ''}${esc(a.text)}</p></div>`;
+  }
+
+  function recoveredNotice() {
+    if (!Store.recovered()) return '';
+    return `<div class="callout warn">${I.alert}<div>
+      <p><b>No se pudieron leer los datos que tenías guardados.</b> Se ha guardado una copia aparte: guárdala por si se puede recuperar.</p>
+      <div class="row-actions">
+        <button class="btn primary small" data-action="export-raw">Guardar la copia</button>
+        <button class="btn ghost small" data-action="dismiss-recovered">Descartar</button>
+      </div></div></div>`;
+  }
+
+  function installHint() {
+    if (IS_STANDALONE || st().prefs.installHintDismissed || !(IS_IOS || IS_ANDROID || installPrompt)) return '';
+    const how = IS_IOS
+      ? 'En Safari, toca <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>. En iPhone, Safari puede borrar los datos de las webs que no se usan en unos días; la app instalada no.'
+      : 'Así se abre como una app, funciona sin internet y tus datos están más protegidos.';
+    return `<div class="card install">
+      <p><b>Instala la app en tu pantalla de inicio</b></p>
+      <p class="section-sub">${how}</p>
+      <div class="row-actions">
+        ${installPrompt ? '<button class="btn primary small" data-action="install">Instalar</button>' : ''}
+        <button class="btn ghost small" data-action="dismiss-install">Entendido</button>
+      </div>
+    </div>`;
   }
 
   // ─────────────────────────── HOY ───────────────────────────
@@ -169,7 +261,7 @@
         ${ex.caution ? alertCard({ level: 'info', text: ex.caution }) : ''}
         <div class="row-actions">
           ${ex.timer ? `<button class="btn primary small" data-action="timer" data-key="${esc(key)}">${I.timer}Temporizador</button>` : ''}
-          <button class="btn ghost small" data-action="hide-ex" data-id="${esc(ex.id)}">${I.eyeOff}No me toca</button>
+          <button class="btn ghost small" data-action="hide-ex" data-id="${esc(it.side ? ex.id + '@' + it.side : ex.id)}">${I.eyeOff}${it.side ? 'No le toca a esta rodilla' : 'No me toca'}</button>
         </div>`;
     }
 
@@ -204,15 +296,32 @@
     </section>`;
   }
 
+  function hoyKey() {
+    const today = D.todayKey();
+    const min = D.addDays(today, -MAX_DAYS_BACK);
+    return ui.hoyDate && ui.hoyDate < today && ui.hoyDate >= min ? ui.hoyDate : today;
+  }
+
+  function dayTitle(key) {
+    const today = D.todayKey();
+    if (key === today) return 'Hoy';
+    if (key === D.addDays(today, -1)) return 'Ayer';
+    return D.format(key, { weekday: 'long', day: 'numeric' });
+  }
+
   function viewHoy() {
     const s = st();
-    const d = Plan.daily(s);
+    const today = D.todayKey();
+    const key = hoyKey();
+    const isToday = key === today;
+    const d = Plan.daily(s, key);
     const ctx = d.ctx;
     const adh = Plan.adherence(s, ctx.refKey);
     const hello = s.profile.name ? `Hola, ${esc(s.profile.name)}` : 'Tu recuperación';
     const alerts = Plan.alerts(s, ctx);
     const prec = Plan.precautions(ctx);
-    const hasLogToday = !!s.logs[ctx.refKey];
+    const hasLogToday = !!s.logs[ctx.refKey] || !isToday;
+    const canPrev = key > D.addDays(today, -MAX_DAYS_BACK);
     const bothItems = d.both.slice().sort(byOptional);
     const bothSub = !ctx.sameDate && !ctx.samePhase
       ? `Trabajan las dos rodillas a la vez, así que van al ritmo de la ${esc(ctx.recent.name)} (operada más tarde).`
@@ -223,16 +332,23 @@
         <div class="hero-row">
           <div>
             <p class="eyebrow">${hello}</p>
-            <h1>Hoy</h1>
-            <p class="hero-sub cap">${esc(longDate(ctx.refKey))}</p>
+            <h1 class="cap">${esc(dayTitle(key))}</h1>
+            <div class="day-nav">
+              <button class="icon-btn small" data-action="hoy-prev" aria-label="Día anterior"${canPrev ? '' : ' disabled'}>${I.left}</button>
+              <span class="hero-sub cap">${esc(longDate(key))}</span>
+              <button class="icon-btn small" data-action="hoy-next" aria-label="Día siguiente"${isToday ? ' disabled' : ''}>${I.right}</button>
+            </div>
           </div>
           ${adh ? ring(adh.pct) : ''}
         </div>
         <div class="knee-cards">${ctx.ordered.map(kneeCard).join('')}</div>
       </header>
 
+      ${recoveredNotice()}
+      ${!isToday ? `<div class="callout info">${I.info}<p>Estás viendo un día pasado: marca lo que hiciste ese día. <button class="link" data-action="hoy-today">Volver a hoy</button></p></div>` : ''}
+      ${isToday ? installHint() : ''}
       ${ctx.sameDate ? `<div class="callout info">${I.info}<p>Las dos rodillas tienen la misma fecha de cirugía. Si te operaron en fechas distintas, <a href="#perfil">corrige las fechas</a> y el plan se adaptará a cada una.</p></div>` : ''}
-      ${alerts.map(alertCard).join('')}
+      ${isToday ? alerts.map(alertCard).join('') : ''}
       ${!hasLogToday ? `<a class="card cta" href="#registro">${I.registro}<span><b>¿Cómo están hoy tus rodillas?</b><small>Anota dolor, hinchazón y ángulos de cada una: 1 minuto</small></span>${I.chevron}</a>` : ''}
 
       <details class="card precautions">
@@ -262,13 +378,13 @@
     const side = kc.side;
     const info = kc.presurgery ? 'sin operar todavía' : `${kc.order ? ordinal(kc) + ' · ' : ''}día ${kc.day} · fase ${kc.phase}`;
     const painChips = Array.from({ length: 11 }, (_, v) =>
-      `<label class="chip"><input type="radio" name="${side}-pain" value="${v}"${k.pain === v ? ' checked' : ''}><span>${v}</span></label>`).join('');
+      `<label class="chip"><input type="radio" name="${side}-pain" value="${v}"${k.pain === v ? ' checked data-checked="1"' : ''}><span>${v}</span></label>`).join('');
     const swellChips = SWELLING.map((t, v) =>
-      `<label class="chip wide"><input type="radio" name="${side}-swelling" value="${v}"${k.swelling === v ? ' checked' : ''}><span>${t}</span></label>`).join('');
+      `<label class="chip wide"><input type="radio" name="${side}-swelling" value="${v}"${k.swelling === v ? ' checked data-checked="1"' : ''}><span>${t}</span></label>`).join('');
     return `<fieldset class="card knee-log k-${side}">
       <legend><i class="kdot"></i>Rodilla ${kc.label.toLowerCase()} <small>${info}</small></legend>
       <div class="field">
-        <span class="field-label">Dolor <small>0 = nada · 10 = máximo</small></span>
+        <span class="field-label">Dolor <small>0 = nada · 10 = máximo · toca otra vez para quitarlo</small></span>
         <div class="chips pain">${painChips}</div>
       </div>
       <div class="field">
@@ -320,7 +436,7 @@
         <button class="icon-btn" data-action="log-next" aria-label="Día siguiente"${key >= today ? ' disabled' : ''}>${I.right}</button>
       </div>
 
-      <form id="log-form" data-key="${key}" autocomplete="off">
+      <form id="log-form" data-key="${esc(key)}" autocomplete="off">
         ${ctx.ordered.map((kc) => kneeLogFields(kc, log[kc.side])).join('')}
         <label class="card field">
           <span class="field-label">Notas <small>(medicación, sueño, qué hiciste, qué dijo tu fisio…)</small></span>
@@ -336,7 +452,7 @@
       </details>
 
       ${history.length ? `<section><h2>Últimos registros</h2>
-        <ul class="history">${history.map((k) => `<li><button data-action="goto-log" data-key="${k}"${k === key ? ' aria-current="date"' : ''}>
+        <ul class="history">${history.map((k) => `<li><button data-action="goto-log" data-key="${esc(k)}"${k === key ? ' aria-current="date"' : ''}>
           <span class="h-date">${esc(D.format(k, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>
           <span class="h-sum">${logSummary(s.logs[k], ctx.ordered)}</span></button></li>`).join('')}</ul></section>` : ''}
     `;
@@ -569,12 +685,16 @@
       const gates = ctx.ordered.map((k) => ({ k, g: Plan.gateFor(e, k) })).filter((x) => x.g.minDay > 0);
       let lock = '';
       if (gates.length) {
-        const withReason = gates.filter((x) => x.g.reason);
-        lock = withReason.length
-          ? withReason.map((x) => `${x.k.label}: desde las ${Math.round(x.g.minDay / 7)} semanas (${x.g.reason})`).join(' · ')
-          : `Desde las ${Math.round(gates[0].g.minDay / 7)} semanas`;
+        const text = (g) => `desde las ${Math.round(g.minDay / 7)} semanas${g.reason ? ` (${g.reason})` : ''}`;
+        const same = gates.length === ctx.ordered.length && gates.every((x) => text(x.g) === text(gates[0].g));
+        lock = same
+          ? text(gates[0].g).replace(/^d/, 'D')
+          : gates.map((x) => `${x.k.label}: ${text(x.g)}`).join(' · ');
       }
-      return `<li>${esc(e.name)} <span class="tag">${legsTag[e.legs]}</span>${s.hidden[e.id] ? ' <span class="tag">oculto</span>' : ''}${lock ? `<span class="lock">${I.lock}${esc(lock)}</span>` : ''}</li>`;
+      const hiddenTag = s.hidden[e.id]
+        ? ' <span class="tag">oculto</span>'
+        : ['izq', 'der'].filter((side) => s.hidden[e.id + '@' + side]).map((side) => ` <span class="tag">oculto (${side === 'der' ? 'der.' : 'izq.'})</span>`).join('');
+      return `<li>${esc(e.name)} <span class="tag">${legsTag[e.legs]}</span>${hiddenTag}${lock ? `<span class="lock">${I.lock}${esc(lock)}</span>` : ''}</li>`;
     }).join('');
   }
 
@@ -582,6 +702,11 @@
     const s = st();
     const ctx = Plan.context(s);
     const showPrehab = ctx.knees.some((k) => k.presurgery);
+    // Nota de sutura: a quién se aplica (si es solo una rodilla, se indica cuál)
+    const repairKnees = ctx.ordered.filter((k) => k.repair);
+    const repairWho = repairKnees.length === 1 ? `${repairKnees[0].label} · ` : '';
+    const repairNote = (o) => (o.repair && repairKnees.length ? `<small class="repair-note">${esc(repairWho + o.repair)}</small>` : '');
+    const asObj = (g) => (typeof g === 'string' ? { text: g } : g);
 
     const phases = P.PHASES.filter((ph) => ph.id > 0 || showPrehab).map((ph) => {
       const here = ctx.ordered.filter((k) => k.phase === ph.id);
@@ -595,11 +720,11 @@
           ${I.chevron}
         </summary>
         <h3>Objetivos</h3>
-        <ul class="bullets">${ph.goals.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
+        <ul class="bullets">${ph.goals.map(asObj).map((g) => `<li>${esc(g.text)}${repairNote(g)}</li>`).join('')}</ul>
         <h3>Para pasar a la siguiente fase <small data-counts>${counts}</small></h3>
         <p class="section-sub">Marca cada criterio cuando lo cumpla esa rodilla.</p>
         <ul class="criteria">${ph.criteria.map((c) => `<li>
-          <span>${esc(c.text)}</span>
+          <span>${esc(c.text)}${repairNote(c)}</span>
           <span class="kchips">${ctx.ordered.map((k) => `<label class="kchip k-${k.side}"><input type="checkbox" data-criterion="${k.side}:${c.id}" data-phase="${ph.id}"${s.criteria[k.side + ':' + c.id] ? ' checked' : ''}><span>${k.side === 'der' ? 'Der.' : 'Izq.'}</span></label>`).join('')}</span>
         </li>`).join('')}</ul>
         <h3>Ejercicios</h3>
@@ -662,10 +787,15 @@
         <option value="">${kc.presurgery ? 'Aún sin operar' : `Automática (ahora: fase ${kc.phaseAuto})`}</option>
         ${P.PHASES.filter((ph) => ph.id > 0).map((ph) => `<option value="${ph.id}"${s.phaseOverride[kc.side] === ph.id ? ' selected' : ''}>Fase ${ph.id} · ${esc(ph.short)}</option>`).join('')}
       </select></label>`;
-    const hidden = Object.keys(s.hidden || {}).filter((id) => s.hidden[id]).map(findExercise).filter(Boolean);
+    const hidden = Object.keys(s.hidden || {}).filter((k) => s.hidden[k]).map((k) => {
+      const [id, side] = k.split('@');
+      const ex = findExercise(id);
+      return ex ? { key: k, name: ex.name, who: side ? sideName(side).toLowerCase() : 'las dos rodillas' } : null;
+    }).filter(Boolean);
 
     return `
       <header class="page-head"><h1>Ajustes</h1></header>
+      ${recoveredNotice()}
 
       <section class="card">
         <h2>Tus cirugías</h2>
@@ -703,13 +833,14 @@
 
       <section class="card">
         <h2>Ejercicios ocultos</h2>
-        ${hidden.length ? `<ul class="plain-list">${hidden.map((e) => `<li><span>${esc(e.name)}</span><button class="btn ghost small" data-action="unhide-ex" data-id="${e.id}">Mostrar</button></li>`).join('')}</ul>`
-          : '<p class="section-sub">Ninguno. Si tu fisio te dice que no hagas un ejercicio, ábrelo en «Hoy» y pulsa «No me toca».</p>'}
+        ${hidden.length ? `<ul class="plain-list">${hidden.map((h) => `<li><span><b>${esc(h.name)}</b><small>${esc(h.who)}</small></span><button class="btn ghost small" data-action="unhide-ex" data-id="${esc(h.key)}">Mostrar</button></li>`).join('')}</ul>`
+          : '<p class="section-sub">Ninguno. Si tu fisio te dice que no hagas un ejercicio, ábrelo en «Hoy» y pulsa «No me toca» (o «No le toca a esta rodilla»).</p>'}
       </section>
 
       <section class="card">
         <h2>Copia de seguridad</h2>
-        <p class="section-sub">Tus datos se guardan solo en este dispositivo. Exporta una copia de vez en cuando (y antes de cambiar de móvil).</p>
+        <p class="section-sub">Tus datos se guardan solo en este dispositivo. Exporta una copia de vez en cuando (y antes de cambiar de móvil): en el móvil se abre el menú de compartir para guardarla en Archivos, Drive o enviártela.</p>
+        ${IS_IOS ? '<p class="section-sub">En iPhone, Safari y la app de la pantalla de inicio guardan los datos <b>por separado</b>: usa siempre la app instalada.</p>' : ''}
         <div class="row-actions">
           <button class="btn primary small" data-action="export">Exportar copia</button>
           <button class="btn ghost small" data-action="import">Importar copia</button>
@@ -729,12 +860,16 @@
   }
 
   // ─────────────────────────── PERFIL / BIENVENIDA ───────────────────────────
+  // Fechas de cirugía aceptadas: hasta 5 años atrás y 2 años adelante
+  const dateMin = () => D.addDays(D.todayKey(), -5 * 365);
+  const dateMax = () => D.addDays(D.todayKey(), 2 * 365);
+
   function kneeFormFields(side, k) {
     const opts = (map, sel) => Object.keys(map).map((v) => `<option value="${v}"${v === sel ? ' selected' : ''}>${esc(map[v])}</option>`).join('');
     const label = side === 'der' ? 'Rodilla derecha' : 'Rodilla izquierda';
     return `<fieldset class="card knee-form k-${side}" id="kf-${side}">
       <legend><i class="kdot"></i>${label} <small class="kf-order"></small></legend>
-      <label class="field"><span class="field-label">Fecha de la cirugía</span><input type="date" name="${side}-date" required value="${esc(k.date || '')}"></label>
+      <label class="field"><span class="field-label">Fecha de la cirugía</span><input type="date" name="${side}-date" required min="${dateMin()}" max="${dateMax()}" value="${esc(k.date || '')}"></label>
       <label class="field"><span class="field-label">¿Qué te hicieron en el menisco?</span><select class="select" name="${side}-meniscus">${opts(P.MENISCUS, k.meniscus || 'nose')}</select></label>
       <label class="field"><span class="field-label">Tipo de injerto del LCA</span><select class="select" name="${side}-graft">${opts(P.GRAFTS, k.graft || 'nose')}</select></label>
     </fieldset>`;
@@ -780,6 +915,7 @@
         <p>Tu plan diario de rehabilitación tras la cirugía de <b>LCA y menisco</b> en las dos rodillas, cada una con su propia operación: ejercicios por fases, registro de dolor y movilidad, y tu progreso en gráficos.</p>
       </header>`}
 
+      ${recoveredNotice()}
       <form id="profile-form" class="stack">
         <label class="card field"><span class="field-label">Tu nombre <small>(opcional)</small></span><input name="name" maxlength="40" value="${esc(p ? p.name : '')}" placeholder="Para saludarte"></label>
 
@@ -810,9 +946,13 @@
     });
     const der = knee('der');
     const izq = knee('izq');
-    if (!D.isKey(der.date) || !D.isKey(izq.date)) {
-      toast('Indica la fecha de cada cirugía');
-      return;
+    for (const [side, k] of [['izq', izq], ['der', der]]) {
+      if (!D.isKey(k.date) || k.date < dateMin() || k.date > dateMax()) {
+        toast(D.isKey(k.date) ? `Revisa la fecha de la ${sideName(side).toLowerCase()}` : 'Indica la fecha de cada cirugía');
+        const input = form.querySelector(`[name="${side}-date"]`);
+        if (input) input.focus();
+        return;
+      }
     }
     const prev = st().profile;
     const first = !prev;
@@ -855,17 +995,18 @@
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
 
-  function findItem(key) {
-    return Plan.allItems(Plan.daily(st())).find((x) => x.key === key);
+  function findItem(key, dateKey) {
+    return Plan.allItems(Plan.daily(st(), dateKey || hoyKey())).find((x) => x.key === key);
   }
 
   function openTimer(key) {
-    const it = findItem(key);
+    const dateKey = hoyKey();
+    const it = findItem(key, dateKey);
     if (!it || !it.ex.timer) return;
     const ex = it.ex;
     const t = ex.timer;
     timer = {
-      ex, key, side: it.side, work: t.work * 1000, rest: (t.rest || 0) * 1000, reps: t.reps || 1,
+      ex, key, dateKey, side: it.side, work: t.work * 1000, rest: (t.rest || 0) * 1000, reps: t.reps || 1,
       workLabel: t.workLabel || (t.work <= 60 ? 'Aguanta' : 'En marcha'),
       restLabel: t.restLabel || 'Descansa',
       rep: 1, phase: 'ready', remaining: t.work * 1000, endAt: 0, interval: null, lastTick: null, wake: null
@@ -879,6 +1020,7 @@
         <div class="t-time" id="t-time"></div>
         <div class="t-rep" id="t-rep"></div>
         <div class="t-actions" id="t-actions"></div>
+        <p class="t-note">No bloquees el móvil mientras dura: con la pantalla apagada los avisos pueden no sonar.</p>
       </div></div>`;
     document.body.classList.add('modal-open');
     updateTimerUI();
@@ -984,28 +1126,48 @@
   }
 
   // ─────────────────────────── Acciones ───────────────────────────
-  function incrementCount(key, perDay, wrap) {
-    const today = D.todayKey();
+  function incrementCount(key, perDay, wrap, dateKey) {
+    const dk = dateKey || D.todayKey();
     let count = 0;
     Store.update((s) => {
-      const day = s.done[today] = s.done[today] || {};
+      const day = s.done[dk] = s.done[dk] || {};
       count = (day[key] || 0) + 1;
       if (count > perDay) count = wrap ? 0 : perDay;
       if (count) day[key] = count; else delete day[key];
+      if (!Object.keys(day).length) delete s.done[dk];
     });
     return count;
   }
 
   const actions = {
     count(el) {
-      const it = findItem(el.dataset.key);
+      const dateKey = hoyKey();
+      const it = findItem(el.dataset.key, dateKey);
       if (!it) return;
-      const c = incrementCount(it.key, it.perDay, true);
+      const c = incrementCount(it.key, it.perDay, true, dateKey);
       if (c === it.perDay) { buzz(30); }
       if (c === 0) toast('Desmarcado');
       render();
-      const a = Plan.adherence(st(), D.todayKey());
-      if (c === it.perDay && a && a.pct >= 1) toast('¡Plan de hoy completado! 💪');
+      const a = Plan.adherence(st(), dateKey);
+      if (c === it.perDay && a && a.pct >= 1) toast(dateKey === D.todayKey() ? '¡Plan de hoy completado! 💪' : 'Plan de ese día completado');
+    },
+    'hoy-prev'() { ui.hoyDate = D.addDays(hoyKey(), -1); render(); },
+    'hoy-next'() {
+      const next = D.addDays(hoyKey(), 1);
+      ui.hoyDate = next >= D.todayKey() ? null : next;
+      render();
+    },
+    'hoy-today'() { ui.hoyDate = null; render(); },
+    async install() {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      try { await installPrompt.userChoice; } catch (e) { /* nada */ }
+      installPrompt = null;
+      render();
+    },
+    'dismiss-install'() {
+      Store.update((s) => { s.prefs.installHintDismissed = true; });
+      render();
     },
     'toggle-ex'(el) {
       const key = el.dataset.key;
@@ -1017,8 +1179,10 @@
     timer(el) { openTimer(el.dataset.key); },
     'prog-mode'(el) { ui.progMode = el.dataset.mode; render(); },
     'hide-ex'(el) {
-      Store.update((s) => { s.hidden[el.dataset.id] = true; });
-      toast('Ocultado. Puedes recuperarlo en Ajustes');
+      const id = el.dataset.id;
+      Store.update((s) => { s.hidden[id] = true; });
+      const side = id.split('@')[1];
+      toast((side ? `Ocultado para la ${sideName(side).toLowerCase()}` : 'Ocultado') + '. Puedes recuperarlo en Ajustes');
       render();
     },
     'unhide-ex'(el) {
@@ -1046,15 +1210,19 @@
       Store.update((s) => { s.custom = s.custom.filter((x) => x.id !== c.id); });
       render();
     },
-    export() {
-      const blob = new Blob([Store.exportJSON()], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'rodillas-copia-' + D.todayKey() + '.json';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-      toast('Copia descargada');
+    async export() {
+      if (await saveFile(Store.exportJSON(), 'rodillas-copia-' + D.todayKey() + '.json')) toast('Copia lista');
+    },
+    async 'export-raw'() {
+      const raw = Store.recovered() || Store.rawText();
+      if (!raw) { toast('No hay datos guardados'); return; }
+      if (await saveFile(raw, 'rodillas-datos-' + D.todayKey() + '.json')) toast('Copia lista');
+    },
+    reload() { location.reload(); },
+    'dismiss-recovered'() {
+      if (!confirm('¿Descartar la copia de los datos que no se pudieron leer? Después ya no se podrá recuperar.')) return;
+      Store.clearRecovered();
+      render();
     },
     import() { document.getElementById('import-file').click(); },
     reset() {
@@ -1074,18 +1242,38 @@
     },
     'timer-done'() {
       const key = timer && timer.key;
+      const dateKey = timer && timer.dateKey;
       timerClose();
       if (!key) return;
-      const it = findItem(key);
-      if (it) { incrementCount(key, it.perDay, false); render(); toast('¡Bien hecho!'); }
+      const it = findItem(key, dateKey);
+      if (it) { incrementCount(key, it.perDay, false, dateKey); render(); toast('¡Bien hecho!'); }
     }
   };
+
+  // Tocar de nuevo el valor marcado de dolor o hinchazón lo quita
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLInputElement) || t.type !== 'radio' || !t.closest('#log-form')) return;
+    if (t.dataset.checked === '1') {
+      t.checked = false;
+      t.dataset.checked = '';
+      saveLogForm(t.form);
+    } else {
+      t.form.querySelectorAll(`input[name="${t.name}"]`).forEach((r) => { r.dataset.checked = r === t ? '1' : ''; });
+    }
+  });
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const fn = actions[el.dataset.action];
-    if (fn) { fn(el, e); }
+    if (!fn) return;
+    try {
+      const r = fn(el, e);
+      if (r && typeof r.catch === 'function') r.catch(renderRecovery);
+    } catch (err) {
+      renderRecovery(err);
+    }
   });
 
   document.addEventListener('change', (e) => {
@@ -1182,6 +1370,13 @@
     clearTimeout(resizeT);
     resizeT = setTimeout(() => { if (parseRoute().name === 'progreso') drawProgressCharts(); }, 200);
   });
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    if (parseRoute().name === 'hoy') render();
+  });
+  window.addEventListener('appinstalled', () => { installPrompt = null; });
 
   // ─────────────────────────── Inicio ───────────────────────────
   tabbar.innerHTML = [

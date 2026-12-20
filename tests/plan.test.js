@@ -57,8 +57,9 @@ test('Dos cirugías con 3 meses de diferencia: cada rodilla en su fase', () => {
   // Una pierna: cada una lo suyo
   ['extension-rodilla@izq', 'sentadilla-una-pierna@izq', 'curl-isquios@izq', 'subida-escalon@izq', 'equilibrio@izq']
     .forEach((k) => assert(kneeKeys(d, 'izq').includes(k), k));
-  ['cuadriceps-iso@der', 'extension-pasiva@der', 'hielo@der', 'equilibrio@der', 'deslizamiento-talon@der']
+  ['cuadriceps-iso@der', 'extension-pasiva@der', 'hielo@der', 'deslizamiento-talon@der']
     .forEach((k) => assert(kneeKeys(d, 'der').includes(k), k));
+  assert(!kneeKeys(d, 'der').includes('equilibrio@der'), 'con sutura, equilibrio a una pierna desde la semana 6');
   assert(!kneeKeys(d, 'izq').includes('hielo@izq'), 'la izquierda ya no necesita hielo diario');
 
   // Dos piernas: al ritmo de la derecha (fase 2, sutura día 30)
@@ -199,6 +200,103 @@ test('Exportar / importar', () => {
   Store.importJSON(json);
   assert.strictEqual(Store.get().profile.knees.der.meniscus, 'sutura');
   assert.throws(() => Store.importJSON('{"foo":1}'));
+});
+
+test('Sutura: equilibrio a una pierna a partir de la semana 6; sin sutura, antes', () => {
+  setKnees(120, 45);
+  assert(kneeKeys(Plan.daily(Store.get()), 'der').includes('equilibrio@der'));
+  setKnees(120, 30, { meniscus: 'meniscectomia', graft: 'htth' });
+  assert(kneeKeys(Plan.daily(Store.get()), 'der').includes('equilibrio@der'));
+});
+
+test('Sutura: aviso de carga parcial solo las primeras 6 semanas', () => {
+  setKnees(120, 30);
+  const mini = () => Plan.daily(Store.get()).both.find((i) => i.key === 'mini-sentadilla');
+  assert(mini().notes.some((n) => n.side === 'der' && /carga/.test(n.text)), 'día 30: con aviso');
+  setKnees(150, 41);
+  assert(mini().notes.some((n) => /carga/.test(n.text)), 'día 41: con aviso');
+  setKnees(150, 50);
+  const m = Plan.daily(Store.get()).both.find((i) => i.key === 'mini-sentadilla');
+  assert(!m || !m.notes.some((n) => /carga/.test(n.text)), 'día 50: sin aviso');
+});
+
+test('Objetivos y criterios: texto alternativo con sutura', () => {
+  const ph2 = globalThis.PROTOCOL.PHASES.find((p) => p.id === 2);
+  const flex = ph2.criteria.find((c) => c.id === 'p2-flex');
+  assert(flex.repair && /90°/.test(flex.repair));
+  globalThis.PROTOCOL.PHASES.forEach((ph) => ph.goals.forEach((g) =>
+    assert(typeof g === 'string' || (g && typeof g.text === 'string'), 'objetivo válido en fase ' + ph.id)));
+});
+
+test('Ocultar un ejercicio solo para una rodilla', () => {
+  setKnees(30, 30, { meniscus: 'meniscectomia', graft: 'htth' });
+  Store.update((s) => { s.hidden['cuadriceps-iso@der'] = true; });
+  const d = Plan.daily(Store.get());
+  assert(!kneeKeys(d, 'der').includes('cuadriceps-iso@der'));
+  assert(kneeKeys(d, 'izq').includes('cuadriceps-iso@izq'));
+});
+
+test('Marcar un día pasado cuenta para ese día', () => {
+  setKnees(120, 30);
+  const ayer = D.addDays(today, -1);
+  const d = Plan.daily(Store.get(), ayer);
+  Store.update((s) => { s.done[ayer] = {}; Plan.allItems(d).forEach((it) => { s.done[ayer][it.key] = it.perDay; }); });
+  assert.strictEqual(Plan.adherence(Store.get(), ayer).pct, 1);
+  assert.strictEqual(Plan.adherence(Store.get(), today).pct, 0);
+});
+
+test('Limpieza de datos: lo que no tiene la forma esperada se descarta', () => {
+  const k = D.addDays(today, -30);
+  Store.importJSON(JSON.stringify({
+    version: 2,
+    profile: { name: 'X'.repeat(100), knees: { der: { date: k, meniscus: 'raro', graft: 'isquios' }, izq: { date: k, meniscus: 'sutura', graft: 'htth' } } },
+    logs: {
+      [today]: { der: { pain: '4', flex: 999, ext: 3 }, izq: 'basura', notes: 7 },
+      '"><img src=x onerror=alert(1)>': { der: { pain: 1 } },
+      '2026-13-45': { der: { pain: 1 } }
+    },
+    done: { [today]: { 'puente': 1, 'x"><b>': 2, 'hielo@der': 'mucho' }, 'mal': { a: 1 } },
+    custom: [{ id: 'ok-1', name: 'Pared', perDay: 9, knee: 'otra' }, { name: '' }, 'texto', { id: '"><x>', name: 'Raro' }],
+    hidden: { 'puente': true, '<script>': true },
+    criteria: { 'der:p2-ext': true, 'malo': true },
+    phaseOverride: { der: '3', izq: 9 }
+  }));
+  const s = Store.get();
+  assert.strictEqual(s.profile.name.length, 40);
+  assert.strictEqual(s.profile.knees.der.meniscus, 'nose', 'menisco desconocido → no lo sé');
+  assert.deepStrictEqual(Object.keys(s.logs), [today]);
+  assert.deepStrictEqual(s.logs[today].der, { pain: 4, ext: 3 }, 'flexión imposible descartada');
+  assert.deepStrictEqual(s.done, { [today]: { puente: 1 } });
+  assert.strictEqual(s.custom.length, 2);
+  assert.strictEqual(s.custom[0].perDay, 1);
+  assert.strictEqual(s.custom[0].knee, 'ambas');
+  assert(/^c-fix/.test(s.custom[1].id), 'id raro sustituido');
+  assert.deepStrictEqual(s.hidden, { puente: true });
+  assert.deepStrictEqual(s.criteria, { 'der:p2-ext': true });
+  assert.deepStrictEqual(s.phaseOverride, { der: 3 });
+});
+
+test('Perfil dañado: se pide de nuevo, pero los registros se conservan', () => {
+  Store.importJSON(JSON.stringify({ version: 2, profile: { name: 'x' }, logs: { [today]: { der: { pain: 2 } } }, done: {} }));
+  assert.strictEqual(Store.get().profile, null);
+  assert.strictEqual(Store.get().logs[today].der.pain, 2);
+});
+
+test('Datos guardados ilegibles: se guarda una copia aparte y no se pierden', () => {
+  const storePath = require.resolve(path.join(root, 'js/store.js'));
+  const prevStore = globalThis.Store;
+  mem['rodillas.v1'] = '{esto no es JSON';
+  delete require.cache[storePath];
+  require(storePath);
+  const S2 = globalThis.Store;
+  assert.strictEqual(S2.get().profile, null);
+  assert.strictEqual(S2.recovered(), '{esto no es JSON');
+  assert.strictEqual(mem['rodillas.v1.danado'], '{esto no es JSON');
+  S2.update(() => {}); // guardar algo nuevo no borra la copia
+  assert.strictEqual(S2.recovered(), '{esto no es JSON');
+  S2.clearRecovered();
+  assert.strictEqual(S2.recovered(), null);
+  globalThis.Store = prevStore;
 });
 
 test('Todos los ejercicios tienen tipo de pierna válido', () => {

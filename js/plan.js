@@ -121,7 +121,8 @@
     var out = [];
     var n = ex.notes || {};
     if (k.presurgery) return out;
-    if (n.repair && k.repair && k.day < REPAIR_LIMIT_DAY) out.push(n.repair);
+    // repairUntil: algunas notas de sutura solo valen las primeras semanas (p. ej. la carga parcial).
+    if (n.repair && k.repair && k.day < (n.repairUntil || REPAIR_LIMIT_DAY)) out.push(n.repair);
     if (n.hamstring && k.hamstring && k.day < HAMSTRING_LIMIT_DAY) out.push(n.hamstring);
     if (n.btb && k.btb) out.push(n.btb);
     return out;
@@ -166,6 +167,7 @@
       if (ex.legs === 'one') {
         ctx.knees.forEach(function (k) {
           if (ex.phases.indexOf(k.phase) === -1) return;
+          if (hidden[ex.id + '@' + k.side]) return; // oculto solo para esta rodilla
           if (!k.presurgery && k.day < gateFor(ex, k).minDay) return;
           perKnee[k.side].push(item(ex, ex.id + '@' + k.side, k,
             notesFor(ex, k).map(function (t) { return { side: null, text: t }; })));

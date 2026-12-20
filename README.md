@@ -13,7 +13,7 @@ Es una app web instalable en el móvil (PWA): funciona sin conexión, no necesit
   - **Rodilla izquierda** y **Rodilla derecha**: ejercicios con una sola pierna, según la fase de cada una.
   - **Esperando a la otra rodilla**: lo que le tocaría a la rodilla más avanzada pero usa las dos piernas, con la fecha aproximada en que se desbloquea.
 
-  Toca el círculo de cada ejercicio cada vez que hagas una sesión; toca el nombre para ver cómo se hace, por qué y los avisos según la cirugía de esa rodilla.
+  Toca el círculo de cada ejercicio cada vez que hagas una sesión; toca el nombre para ver cómo se hace, por qué y los avisos según la cirugía de esa rodilla. Con las flechas puedes ir a días anteriores (hasta 30) y marcar lo que se te olvidó.
 - **Temporizador guiado**: para los isométricos, la extensión pasiva, el equilibrio, la bici, etc., con pitidos y vibración (repeticiones, tiempo de aguante y descanso).
 - **Registro diario** de cada rodilla: dolor (0–10), hinchazón, flexión y extensión, más notas. Se guarda solo.
 - **Avisos automáticos**: si registras mucho dolor o hinchazón, si a una rodilla le falta extensión, etc.
@@ -25,8 +25,9 @@ Es una app web instalable en el móvil (PWA): funciona sin conexión, no necesit
   - *Injerto rotuliano*: avisos al arrodillarse.
   - Cada precaución indica a qué rodilla se aplica.
   - Si no sabes el tipo, la app aplica lo más prudente.
-- **Personalizable**: fija la fase de cada rodilla que te diga tu fisio, oculta ejercicios que no te tocan y añade los que te mande (para las dos piernas o solo una).
-- **Copia de seguridad**: exporta/importa tus datos en un archivo.
+- **Personalizable**: fija la fase de cada rodilla que te diga tu fisio, oculta ejercicios que no te tocan (en las dos rodillas o solo en una) y añade los que te mande (para las dos piernas o solo una).
+- **Copia de seguridad**: exporta/importa tus datos en un archivo. En el móvil se abre el menú de compartir para guardarla en Archivos, Drive o enviártela.
+- **Datos protegidos**: todo lo que se carga o se importa se revisa. Si los datos guardados se dañan, la app no se queda en blanco: conserva una copia aparte y te deja guardarla.
 
 ## Cómo usarla en el móvil
 
