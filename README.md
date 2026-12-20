@@ -37,12 +37,12 @@ La app tiene que estar publicada en una dirección `https://` para poder instala
 
 1. En GitHub, abre el repositorio → **Settings → Pages**.
 2. En *Build and deployment → Source*, elige **Deploy from a branch**.
-3. En *Branch*, elige la rama de la app y la carpeta **`/ (root)`**, y pulsa **Save**.
+3. En *Branch*, elige la rama **`main`** y la carpeta **`/ (root)`**, y pulsa **Save**.
 4. En 1–2 minutos estará en **<https://mirckoestudio-png.github.io/recuperacion/>**.
 
 Con una cuenta gratuita de GitHub, Pages solo funciona si el repositorio es **público** (*Settings → General → Danger Zone → Change visibility*). Hacerlo público solo muestra el código de la app: tus registros nunca salen de tu móvil.
 
-Cada vez que se suban cambios a esa rama, la web se actualiza sola.
+Cada vez que se suban cambios a `main`, la web se actualiza sola. Para que `main` sea también la rama principal del repositorio: *Settings → General → Default branch*.
 
 ### Alternativa: Netlify Drop
 
