@@ -18,6 +18,8 @@ function test(name, fn) {
   passed++;
   console.log('✓ ' + name);
 }
+const bothWaiting = (d) => d.bothWaiting.map((w) => w.ex.id + ':' + w.blocker.side + ':' + w.reason);
+function setOrtho(side, o) { Store.update((s) => { s.ortho[side] = o; }); }
 function setKnees(izqDaysAgo, derDaysAgo, opts = {}) {
   Store.update((s) => {
     s.profile = {
@@ -62,8 +64,9 @@ test('Dos cirugías con 3 meses de diferencia: cada rodilla en su fase', () => {
   assert(!kneeKeys(d, 'der').includes('equilibrio@der'), 'con sutura, equilibrio a una pierna desde la semana 6');
   assert(!kneeKeys(d, 'izq').includes('hielo@izq'), 'la izquierda ya no necesita hielo diario');
 
-  // Dos piernas: al ritmo de la derecha (fase 2, sutura día 30)
-  ['tobillos', 'mini-sentadilla', 'puente', 'talones', 'transferencias', 'marcha'].forEach((k) => assert(both(d).includes(k), k));
+  // Dos piernas: al ritmo de la derecha (fase 2, sutura día 30 → carga parcial supuesta)
+  ['tobillos', 'puente', 'transferencias', 'marcha'].forEach((k) => assert(both(d).includes(k), k));
+  ['mini-sentadilla:der:carga', 'talones:der:carga'].forEach((k) => assert(bothWaiting(d).includes(k), k));
   ['carrera', 'sentadilla', 'bicicleta', 'saltos-bilaterales'].forEach((k) => assert(!both(d).includes(k), k));
 
   // La izquierda "espera" a la derecha para correr, con fecha estimada
@@ -86,8 +89,10 @@ test('Segunda cirugía aún por llegar: prehabilitación', () => {
   assert(d.ctx.bySide.der.presurgery);
   assert.strictEqual(d.ctx.bySide.der.phase, 0);
   assert(kneeKeys(d, 'der').includes('cuadriceps-iso@der'));
-  assert(both(d).includes('mini-sentadilla'), 'izq en fase 2 y der en preparación lo permiten');
+  assert(bothWaiting(d).includes('mini-sentadilla:izq:carga'), 'la izq. con sutura aún tiene carga parcial');
   assert(!both(d).includes('bicicleta'), 'la izq. con sutura aún no llega a 6 semanas');
+  setOrtho('izq', { carga: 'total', cargaDate: today });
+  assert(both(Plan.daily(Store.get())).includes('mini-sentadilla'), 'con carga total y la der. en preparación, sí');
 });
 
 test('Recién operada la primera: nada de sentadillas aunque la otra esté sin operar', () => {
@@ -209,15 +214,100 @@ test('Sutura: equilibrio a una pierna a partir de la semana 6; sin sutura, antes
   assert(kneeKeys(Plan.daily(Store.get()), 'der').includes('equilibrio@der'));
 });
 
-test('Sutura: aviso de carga parcial solo las primeras 6 semanas', () => {
+test('Carga supuesta con sutura: parcial y 90° hasta la semana 6, luego libre', () => {
   setKnees(120, 30);
-  const mini = () => Plan.daily(Store.get()).both.find((i) => i.key === 'mini-sentadilla');
-  assert(mini().notes.some((n) => n.side === 'der' && /carga/.test(n.text)), 'día 30: con aviso');
-  setKnees(150, 41);
-  assert(mini().notes.some((n) => /carga/.test(n.text)), 'día 41: con aviso');
-  setKnees(150, 50);
-  const m = Plan.daily(Store.get()).both.find((i) => i.key === 'mini-sentadilla');
-  assert(!m || !m.notes.some((n) => /carga/.test(n.text)), 'día 50: sin aviso');
+  let k = Plan.context(Store.get()).bySide.der;
+  assert.strictEqual(k.carga, 'parcial'); assert.strictEqual(k.cargaSet, false);
+  assert.strictEqual(k.flexMax, 90); assert.strictEqual(k.flexSet, false);
+  const tr = Plan.daily(Store.get()).both.find((i) => i.key === 'transferencias');
+  assert(tr.notes.some((n) => n.side === 'der' && /Carga parcial/.test(n.text)), 'nota de carga parcial');
+  const ds = knee(Plan.daily(Store.get()), 'der').items.find((i) => i.key === 'deslizamiento-talon@der');
+  assert(ds.notes.some((n) => /No pases de 90°/.test(n.text)), 'nota del límite de 90°');
+  setKnees(150, 45);
+  k = Plan.context(Store.get()).bySide.der;
+  assert.strictEqual(k.carga, 'total'); assert.strictEqual(k.flexMax, 0);
+  setKnees(120, 30, { meniscus: 'meniscectomia', graft: 'htth' });
+  assert.strictEqual(Plan.context(Store.get()).bySide.der.carga, 'total', 'sin sutura, carga total');
+});
+
+test('Indicaciones del cirujano: cambian qué ejercicios salen', () => {
+  setKnees(120, 30);
+  setOrtho('der', { carga: 'total', cargaDate: today });
+  let d = Plan.daily(Store.get());
+  assert(both(d).includes('mini-sentadilla') && both(d).includes('talones'), 'carga total → ejercicios de pie');
+  setOrtho('der', { carga: 'sin', cargaDate: today });
+  d = Plan.daily(Store.get());
+  ['transferencias', 'marcha', 'puente'].forEach((id) => assert(bothWaiting(d).includes(id + ':der:carga'), id));
+  assert(kneeKeys(d, 'der').includes('cuadriceps-iso@der'), 'tumbado sigue disponible');
+  setOrtho('der', { flexMax: 0, flexDate: today });
+  const ds = knee(Plan.daily(Store.get()), 'der').items.find((i) => i.key === 'deslizamiento-talon@der');
+  assert(!ds.notes.some((n) => /No pases/.test(n.text)), 'sin límite → sin nota');
+  assert(!Plan.precautions(Plan.context(Store.get())).some((p) => p.side === 'der' && /No la dobles/.test(p.text)));
+});
+
+test('Bicicleta espera si el límite de flexión es menor de 110°', () => {
+  setKnees(120, 50, { meniscus: 'meniscectomia', graft: 'htth' });
+  assert(both(Plan.daily(Store.get())).includes('bicicleta'));
+  setOrtho('der', { flexMax: 100, flexDate: today });
+  assert(bothWaiting(Plan.daily(Store.get())).includes('bicicleta:der:flex'));
+});
+
+test('Las indicaciones valen desde el día en que se anotan', () => {
+  setKnees(120, 30);
+  setOrtho('der', { carga: 'total', cargaDate: today });
+  assert.strictEqual(Plan.context(Store.get(), D.addDays(today, -3)).bySide.der.carga, 'parcial', 'antes: lo supuesto');
+  assert.strictEqual(Plan.context(Store.get()).bySide.der.carga, 'total', 'desde hoy: lo indicado');
+});
+
+test('Aviso si se anota una flexión por encima del límite', () => {
+  setKnees(120, 30);
+  Store.update((s) => { s.logs[today] = { der: { flex: 105 } }; });
+  assert(Plan.alerts(Store.get(), Plan.context(Store.get())).some((a) => a.side === 'der' && /por encima del límite de 90°/.test(a.text)));
+});
+
+test('Consejos de fase según los criterios', () => {
+  setKnees(120, 45);
+  const P = globalThis.PROTOCOL;
+  const tick = (side, ph) => Store.update((s) => { P.PHASES.find((x) => x.id === ph).criteria.forEach((c) => { s.criteria[side + ':' + c.id] = true; }); });
+  let adv = Plan.phaseAdvice(Store.get(), Plan.context(Store.get()));
+  assert(adv.some((a) => a.type === 'behind' && a.side === 'der' && a.phase === 3 && a.prev === 2), 'der pasó a fase 3 sin criterios de la 2');
+  tick('izq', 4);
+  adv = Plan.phaseAdvice(Store.get(), Plan.context(Store.get()));
+  const r = adv.find((a) => a.side === 'izq');
+  assert(r && r.type === 'ready' && r.next === 5 && r.daysToNext === 48, 'izq lista para fase 5, 48 días antes de lo previsto');
+  Store.update((s) => { s.prefs.dismissed['der:behind:3'] = true; });
+  adv = Plan.phaseAdvice(Store.get(), Plan.context(Store.get()));
+  assert(!adv.some((a) => a.side === 'der'), 'aviso descartado');
+  Store.update((s) => { s.phaseOverride.der = 2; });
+  tick('der', 2);
+  adv = Plan.phaseAdvice(Store.get(), Plan.context(Store.get()));
+  const rd = adv.find((a) => a.side === 'der');
+  assert(rd && rd.type === 'ready' && rd.next === 3 && rd.daysToNext === 0, 'fijada en 2 y cumple: ya puede pasar a la 3');
+  tick('izq', 5); Store.update((s) => { s.phaseOverride.izq = 5; });
+  assert(Plan.phaseAdvice(Store.get(), Plan.context(Store.get())).some((a) => a.side === 'izq' && a.type === 'done'));
+});
+
+test('Preguntas sobre las indicaciones del cirujano', () => {
+  setKnees(120, 30);
+  let pr = Plan.orthoPrompts(Store.get(), Plan.context(Store.get()));
+  assert(pr.some((p) => p.type === 'ask' && p.side === 'der'), 'sutura sin carga anotada → pregunta');
+  assert(!pr.some((p) => p.side === 'izq'), 'la izquierda ya pasó las 6 semanas');
+  setOrtho('der', { carga: 'parcial', cargaDate: D.addDays(today, -20) });
+  pr = Plan.orthoPrompts(Store.get(), Plan.context(Store.get()));
+  assert(pr.some((p) => p.type === 'confirm' && p.side === 'der'), 'anotada hace 20 días → ¿sigue igual?');
+  setOrtho('der', { carga: 'parcial', cargaDate: D.addDays(today, -20), checkedDate: today });
+  assert(!Plan.orthoPrompts(Store.get(), Plan.context(Store.get())).length, 'confirmada hoy → nada');
+});
+
+test('Limpieza de las indicaciones', () => {
+  const k = D.addDays(today, -30);
+  Store.importJSON(JSON.stringify({ version: 2, logs: {}, done: {},
+    profile: { knees: { der: { date: k }, izq: { date: k } } },
+    ortho: { der: { carga: 'muchísima', rodillera: 'bloqueada', flexMax: '90', flexDate: 'ayer' }, izq: 'x', otra: {} },
+    prefs: { dismissed: { 'der:ask-carga': true, '<x>': true } } }));
+  const s = Store.get();
+  assert.deepStrictEqual(s.ortho, { der: { rodillera: 'bloqueada', flexMax: 90 } });
+  assert.deepStrictEqual(s.prefs.dismissed, { 'der:ask-carga': true });
 });
 
 test('Objetivos y criterios: texto alternativo con sutura', () => {

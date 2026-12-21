@@ -41,6 +41,19 @@
     var ov = state.phaseOverride && state.phaseOverride[side.key];
     var manual = !!ov && day >= 0;
     var phase = manual ? ov : auto;
+    var presurgery = day < 0;
+    var repair = k.meniscus === 'sutura' || k.meniscus === 'nose';
+
+    // Indicaciones del cirujano: valen desde el día en que se anotaron.
+    // Antes de eso (o si no se anotaron) se usa lo habitual: con sutura de menisco,
+    // carga parcial y límite de 90° las primeras 6 semanas.
+    var o = (state.ortho && state.ortho[side.key]) || {};
+    var cargaSet = !!o.carga && (!o.cargaDate || refKey >= o.cargaDate);
+    var flexSet = typeof o.flexMax === 'number' && (!o.flexDate || refKey >= o.flexDate);
+    var early = repair && day < 42;
+    var carga = presurgery ? 'total' : cargaSet ? o.carga : early ? 'parcial' : 'total';
+    var flexMax = presurgery ? 0 : flexSet ? o.flexMax : early ? 90 : 0;
+
     return {
       side: side.key,
       label: side.label,
@@ -51,15 +64,20 @@
       graft: k.graft,
       day: day,
       week: weekOf(day),
-      presurgery: day < 0,
+      presurgery: presurgery,
       phaseAuto: auto,
       phase: phase,
       manual: manual,
       phaseObj: phaseById(phase),
       // Si no sabes el tipo, se asume lo más prudente.
-      repair: k.meniscus === 'sutura' || k.meniscus === 'nose',
+      repair: repair,
       hamstring: k.graft === 'isquios' || k.graft === 'nose',
       btb: k.graft === 'htth',
+      carga: carga,              // 'sin' | 'parcial' | 'total'
+      cargaSet: cargaSet,        // true = indicada por el cirujano; false = supuesta
+      flexMax: flexMax,          // 0 = sin límite
+      flexSet: flexSet,
+      rodillera: o.rodillera || null,
       order: 0
     };
   }
@@ -109,6 +127,20 @@
     return k.phase >= firstPostopPhase(ex) && k.day >= gateFor(ex, k).minDay;
   }
 
+  var LOAD_RANK = { sin: 0, parcial: 1, total: 2 };
+  var LOAD_NEED = { none: 0, partial: 1, full: 2 };
+
+  /**
+   * Si la rodilla tiene la fase y los plazos, ¿la deja hacerlo su carga o su límite de flexión?
+   * Devuelve el motivo que lo impide ('carga' | 'flex') o null.
+   */
+  function limitReason(ex, k) {
+    if (k.presurgery) return null;
+    if (LOAD_RANK[k.carga] < LOAD_NEED[ex.load || 'none']) return 'carga';
+    if (ex.needsFlex && k.flexMax && k.flexMax < ex.needsFlex) return 'flex';
+    return null;
+  }
+
   /** Fecha aproximada (por tiempo) en que la rodilla k permitirá el ejercicio. */
   function unlockKey(ex, k) {
     var from = firstPostopPhase(ex);
@@ -121,8 +153,12 @@
     var out = [];
     var n = ex.notes || {};
     if (k.presurgery) return out;
-    // repairUntil: algunas notas de sutura solo valen las primeras semanas (p. ej. la carga parcial).
-    if (n.repair && k.repair && k.day < (n.repairUntil || REPAIR_LIMIT_DAY)) out.push(n.repair);
+    if (n.repair && k.repair && k.day < REPAIR_LIMIT_DAY) out.push(n.repair);
+    if (n.carga && k.carga === 'parcial') out.push(n.carga);
+    if (n.flex && k.flexMax) {
+      out.push(n.flex.replace('{max}', k.flexMax) +
+        (k.flexSet ? ' (límite indicado por tu cirujano).' : ' (límite habitual con sutura de menisco hasta la semana 6: confírmalo con tu cirujano).'));
+    }
     if (n.hamstring && k.hamstring && k.day < HAMSTRING_LIMIT_DAY) out.push(n.hamstring);
     if (n.btb && k.btb) out.push(n.btb);
     return out;
@@ -150,6 +186,7 @@
     var both = [];
     var perKnee = { der: [], izq: [] };
     var waiting = { der: [], izq: [] };
+    var bothWaiting = [];
 
     function item(ex, key, k, notes) {
       return {
@@ -169,6 +206,8 @@
           if (ex.phases.indexOf(k.phase) === -1) return;
           if (hidden[ex.id + '@' + k.side]) return; // oculto solo para esta rodilla
           if (!k.presurgery && k.day < gateFor(ex, k).minDay) return;
+          var why = limitReason(ex, k);
+          if (why) { waiting[k.side].push({ ex: ex, blocker: k, reason: why }); return; }
           perKnee[k.side].push(item(ex, ex.id + '@' + k.side, k,
             notesFor(ex, k).map(function (t) { return { side: null, text: t }; })));
         });
@@ -180,13 +219,15 @@
         if (!current) return;
         var allowed = ctx.knees.every(function (k) { return kneeAllows(ex, k); });
         if (allowed) {
-          both.push(item(ex, ex.id, null, bothNotes(ex, ctx)));
+          var limited = ctx.ordered.find(function (k) { return limitReason(ex, k); });
+          if (limited) bothWaiting.push({ ex: ex, blocker: limited, reason: limitReason(ex, limited) });
+          else both.push(item(ex, ex.id, null, bothNotes(ex, ctx)));
         } else {
           // Le toca a una rodilla por su fase, pero la otra todavía no lo tolera.
           ctx.knees.forEach(function (k) {
             if (ex.phases.indexOf(k.phase) === -1 || !kneeAllows(ex, k)) return;
             var blocker = ctx.knees.find(function (o) { return o !== k && !kneeAllows(ex, o); });
-            if (blocker) waiting[k.side].push({ ex: ex, blocker: blocker, unlockKey: unlockKey(ex, blocker) });
+            if (blocker) waiting[k.side].push({ ex: ex, blocker: blocker, reason: 'fase', unlockKey: unlockKey(ex, blocker) });
           });
         }
       }
@@ -203,6 +244,7 @@
     return {
       ctx: ctx,
       both: both,
+      bothWaiting: bothWaiting,
       knees: ctx.ordered.map(function (k) {
         return { knee: k, items: perKnee[k.side], waiting: waiting[k.side] };
       })
@@ -264,9 +306,18 @@
         add('info', 'Todavía sin operar: evita giros, saltos y deportes. Trabaja la extensión completa y la fuerza para llegar en buena forma a la cirugía.');
         return;
       }
-      if (k.repair && k.day < 42) {
-        add('warn', 'Sutura de menisco: no la dobles más de 90° (salvo que tu cirujano indique otro límite). Carga de peso y rodillera según su pauta.');
+      if (k.carga === 'sin') {
+        add('warn', 'Sin apoyar: camina con las muletas sin cargar peso en esta pierna.');
+      } else if (k.carga === 'parcial') {
+        add('warn', 'Carga parcial: apoya solo el peso que te indicó tu cirujano, con muletas.' +
+          (k.cargaSet ? '' : ' Es lo habitual con sutura de menisco las primeras 6 semanas: anota en Ajustes lo que te dijo tu cirujano.'));
       }
+      if (k.flexMax) {
+        add('warn', 'No la dobles más de ' + k.flexMax + '°' +
+          (k.flexSet ? ' (límite indicado por tu cirujano).' : ' (habitual con sutura de menisco hasta la semana 6).'));
+      }
+      if (k.rodillera === 'bloqueada') add('info', 'Camina con la rodillera bloqueada en extensión.');
+      else if (k.rodillera === 'abierta') add('info', 'Usa la rodillera al caminar, con el rango que te indicaron.');
       if (k.repair && k.day < REPAIR_LIMIT_DAY) {
         add('warn', 'Sutura de menisco: nada de cuclillas, sentadillas profundas con peso ni giros hasta los 4 meses (' + D.format(D.addDays(k.date, REPAIR_LIMIT_DAY), { day: 'numeric', month: 'long' }) + ').');
       }
@@ -320,7 +371,10 @@
       if (!kc.presurgery && num(k.ext) && k.ext > 5 && kc.day >= 14) {
         out.push({ level: 'warn', side: kc.side, text: 'A la ' + name + ' le faltan ' + k.ext + '° para estar recta. Recuperar la extensión es la prioridad: haz la extensión pasiva varias veces al día y coméntalo con tu fisio.' });
       }
-      if (!kc.presurgery && num(k.flex) && kc.phase >= 2 && kc.day >= 28 && k.flex < 90) {
+      if (!kc.presurgery && kc.flexMax && num(k.flex) && k.flex > kc.flexMax) {
+        out.push({ level: 'warn', side: kc.side, text: 'Has anotado ' + k.flex + '° de flexión en la ' + name + ', por encima del límite de ' + kc.flexMax + '°. No la fuerces más allá del límite' + (kc.repair ? ': puede dañar la sutura del menisco.' : '.') });
+      }
+      if (!kc.presurgery && num(k.flex) && kc.phase >= 2 && kc.day >= 28 && k.flex < 90 && !(kc.flexMax && kc.flexMax <= 90)) {
         out.push({ level: 'info', side: kc.side, text: 'La flexión de la ' + name + ' (' + k.flex + '°) va por debajo de lo habitual para su fase. Coméntalo con tu fisio.' });
       }
     });
@@ -354,6 +408,74 @@
     return { day: lastRecent.day, recent: recent, first: first, recentValue: lastRecent.value, firstValue: best.value, firstDay: best.day };
   }
 
+  function criteriaStatus(state, side, phaseId) {
+    var ph = phaseById(phaseId);
+    var met = ph.criteria.filter(function (c) { return state.criteria && state.criteria[side + ':' + c.id]; }).length;
+    return { met: met, total: ph.criteria.length, all: ph.criteria.length > 0 && met === ph.criteria.length };
+  }
+
+  /**
+   * Consejos de fase por rodilla:
+   *  - ready:  cumple todos los criterios de su fase → puede pasar a la siguiente
+   *  - behind: el calendario la pasó de fase hace poco sin marcar los criterios de la anterior
+   *  - done:   cumple los criterios de vuelta al deporte
+   */
+  function phaseAdvice(state, ctx) {
+    var dismissed = (state.prefs && state.prefs.dismissed) || {};
+    var out = [];
+    ctx.ordered.forEach(function (k) {
+      if (k.presurgery || k.phase < 1) return;
+      var cur = criteriaStatus(state, k.side, k.phase);
+      if (cur.all) {
+        if (k.phase === 5) {
+          if (!dismissed[k.side + ':done']) out.push({ type: 'done', side: k.side, knee: k, id: k.side + ':done' });
+          return;
+        }
+        var next = k.phase + 1;
+        var id = k.side + ':ready:' + next;
+        if (!dismissed[id]) {
+          out.push({ type: 'ready', side: k.side, knee: k, phase: k.phase, next: next, id: id,
+            daysToNext: Math.max(0, phaseById(next).startDay - k.day) });
+        }
+        return;
+      }
+      if (!k.manual && k.phase >= 2) {
+        var prev = k.phase - 1;
+        var ps = criteriaStatus(state, k.side, prev);
+        var daysIn = k.day - phaseById(k.phase).startDay;
+        var id2 = k.side + ':behind:' + k.phase;
+        if (!ps.all && daysIn <= 14 && !dismissed[id2]) {
+          out.push({ type: 'behind', side: k.side, knee: k, phase: k.phase, prev: prev, met: ps.met, total: ps.total, id: id2 });
+        }
+      }
+    });
+    return out;
+  }
+
+  /**
+   * Preguntas sobre las indicaciones del cirujano:
+   *  - ask:     sutura de menisco, primeras 6 semanas y sin anotar la carga
+   *  - confirm: una restricción anotada hace 14 días o más (¿sigue igual?)
+   */
+  function orthoPrompts(state, ctx) {
+    var dismissed = (state.prefs && state.prefs.dismissed) || {};
+    var out = [];
+    ctx.ordered.forEach(function (k) {
+      if (k.presurgery) return;
+      var o = (state.ortho && state.ortho[k.side]) || {};
+      if (!o.carga && k.repair && k.day < 42) {
+        var id = k.side + ':ask-carga';
+        if (!dismissed[id]) out.push({ type: 'ask', side: k.side, knee: k, id: id });
+        return;
+      }
+      var restrictive = o.carga === 'sin' || o.carga === 'parcial' || o.flexMax > 0;
+      if (!restrictive) return;
+      var since = [o.cargaDate, o.flexDate, o.checkedDate].filter(Boolean).sort().pop();
+      if (since && D.diffDays(since, ctx.refKey) >= 14) out.push({ type: 'confirm', side: k.side, knee: k, since: since });
+    });
+    return out;
+  }
+
   root.Plan = {
     SIDES: SIDES,
     phaseForDay: phaseForDay,
@@ -371,6 +493,10 @@
     streak: streak,
     precautions: precautions,
     alerts: alerts,
-    comparison: comparison
+    comparison: comparison,
+    limitReason: limitReason,
+    criteriaStatus: criteriaStatus,
+    phaseAdvice: phaseAdvice,
+    orthoPrompts: orthoPrompts
   };
 })(typeof window !== 'undefined' ? window : globalThis);

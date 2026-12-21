@@ -3,7 +3,7 @@
  * Sirve primero desde la caché y actualiza en segundo plano.
  * Cambia CACHE al publicar una versión nueva.
  */
-const CACHE = 'rodillas-v4';
+const CACHE = 'rodillas-v5';
 const FILES = [
   './',
   './index.html',

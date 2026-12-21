@@ -25,6 +25,8 @@ Es una app web instalable en el móvil (PWA): funciona sin conexión, no necesit
   - *Injerto rotuliano*: avisos al arrodillarse.
   - Cada precaución indica a qué rodilla se aplica.
   - Si no sabes el tipo, la app aplica lo más prudente.
+- **Indicaciones de tu cirujano por rodilla**: carga al caminar (sin apoyar, parcial o total), límite de flexión y rodillera. Los ejercicios de pie aparecen según la carga que tengas (y la bici, si el límite permite doblar lo suficiente); el resto queda «en espera» con el motivo. Si no lo anotas, con sutura de menisco se supone carga parcial y 90° las primeras 6 semanas. La app pregunta en «Hoy» y, cada 2 semanas, si una restricción sigue igual. Si anotas una flexión por encima del límite, te avisa.
+- **Criterios que sirven para algo**: si una rodilla cumple todos los criterios de su fase, «Hoy» te propone pasarla a la siguiente; si el calendario la pasa de fase sin haber marcado los criterios de la anterior, te avisa y puedes mantenerla unos días más.
 - **Personalizable**: fija la fase de cada rodilla que te diga tu fisio, oculta ejercicios que no te tocan (en las dos rodillas o solo en una) y añade los que te mande (para las dos piernas o solo una).
 - **Copia de seguridad**: exporta/importa tus datos en un archivo. En el móvil se abre el menú de compartir para guardarla en Archivos, Drive o enviártela.
 - **Datos protegidos**: todo lo que se carga o se importa se revisa. Si los datos guardados se dañan, la app no se queda en blanco: conserva una copia aparte y te deja guardarla.

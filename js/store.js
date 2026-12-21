@@ -64,7 +64,10 @@
       custom: [],          // ejercicios de tu fisio [{ id, name, dose, perDay, notes, knee: 'ambas'|'der'|'izq' }]
       hidden: {},          // { 'ejercicio': true } (las dos rodillas) o { 'ejercicio@der': true }
       criteria: {},        // { 'der:criterioId': true }
-      prefs: { installHintDismissed: false }
+      // Indicaciones del cirujano por rodilla; sin valor = la app usa lo habitual
+      // { der: { carga: 'sin'|'parcial'|'total', cargaDate, rodillera, flexMax: 0 (sin límite) | grados, flexDate, checkedDate } }
+      ortho: {},
+      prefs: { installHintDismissed: false, dismissed: {} }
     };
   }
 
@@ -193,8 +196,27 @@
     if (isObj(s.criteria)) {
       Object.keys(s.criteria).forEach(function (k) { if (s.criteria[k] && CRIT_RE.test(k)) out.criteria[k] = true; });
     }
+    if (isObj(s.ortho)) {
+      var P2 = root.PROTOCOL || {};
+      SIDES.forEach(function (k) {
+        var o = s.ortho[k];
+        if (!isObj(o)) return;
+        var c = {};
+        if (o.carga && oneOf(o.carga, P2.CARGA, null)) { c.carga = o.carga; if (isDate(o.cargaDate)) c.cargaDate = o.cargaDate; }
+        if (o.rodillera && oneOf(o.rodillera, P2.RODILLERA, null)) c.rodillera = o.rodillera;
+        var fm = int(o.flexMax, 0, 160);
+        if (fm !== undefined) { c.flexMax = fm; if (isDate(o.flexDate)) c.flexDate = o.flexDate; }
+        if (isDate(o.checkedDate)) c.checkedDate = o.checkedDate;
+        if (Object.keys(c).length) out.ortho[k] = c;
+      });
+    }
     if (isObj(s.prefs)) {
-      Object.keys(out.prefs).forEach(function (k) { if (typeof s.prefs[k] === 'boolean') out.prefs[k] = s.prefs[k]; });
+      if (typeof s.prefs.installHintDismissed === 'boolean') out.prefs.installHintDismissed = s.prefs.installHintDismissed;
+      if (isObj(s.prefs.dismissed)) {
+        Object.keys(s.prefs.dismissed).forEach(function (k) {
+          if (s.prefs.dismissed[k] && /^[a-z0-9:-]{1,40}$/.test(k)) out.prefs.dismissed[k] = true;
+        });
+      }
     }
     return out;
   }

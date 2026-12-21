@@ -16,7 +16,7 @@
   const modalRoot = document.getElementById('modal-root');
   const toastEl = document.getElementById('toast');
 
-  const VERSION = '2.1.0';
+  const VERSION = '2.2.0';
 
   // Estado de la interfaz (no se guarda)
   const ui = { expanded: {}, logDate: null, hoyDate: null, lastRoute: null };
@@ -207,6 +207,95 @@
     </div>`;
   }
 
+  // ─────────── Indicaciones del cirujano y consejos de fase (tarjetas de «Hoy») ───────────
+  const CARGA_SHORT = { sin: 'Sin apoyar', parcial: 'Carga parcial', total: 'Carga total' };
+  const RODILLERA_SHORT = { bloqueada: 'Rodillera bloqueada', abierta: 'Rodillera con rango', ninguna: 'Sin rodillera' };
+
+  /** Resumen corto de las indicaciones de una rodilla, p. ej. «Carga parcial (supuesta) · Límite 90°». */
+  function orthoSummary(k) {
+    if (k.presurgery) return '';
+    const parts = [];
+    if (k.carga !== 'total' || k.cargaSet) parts.push(CARGA_SHORT[k.carga] + (k.cargaSet ? '' : ' (supuesta)'));
+    if (k.flexMax) parts.push(`Límite ${k.flexMax}°` + (k.flexSet ? '' : ' (supuesto)'));
+    if (k.rodillera) parts.push(RODILLERA_SHORT[k.rodillera]);
+    return parts.join(' · ');
+  }
+
+  function orthoCard(pr) {
+    const k = pr.knee;
+    if (pr.type === 'ask') {
+      return `<div class="card prompt k-${k.side}">
+        <p><i class="kdot"></i><b>Rodilla ${k.label.toLowerCase()}: ¿cuánto peso te deja apoyar tu cirujano?</b></p>
+        <p class="section-sub">Mientras no lo indiques, la app supone carga parcial y un límite de 90°, lo habitual con sutura de menisco las primeras 6 semanas.</p>
+        <div class="choice-row">
+          ${['sin', 'parcial', 'total'].map((v) => `<button class="btn ghost small" data-action="ortho-carga" data-side="${k.side}" data-value="${v}">${CARGA_SHORT[v]}</button>`).join('')}
+        </div>
+        <p class="prompt-links"><a href="#ajustes/indicaciones">Más indicaciones (rodillera, límite)</a> · <button class="link" data-action="advice-dismiss" data-id="${esc(pr.id)}">No lo sé</button></p>
+      </div>`;
+    }
+    return `<div class="card prompt k-${k.side}">
+      <p><i class="kdot"></i><b>Rodilla ${k.label.toLowerCase()}: ¿sigue igual?</b></p>
+      <p class="section-sub">${esc(orthoSummary(k))}, anotado el ${esc(D.format(pr.since, { day: 'numeric', month: 'long' }))}. Si tu cirujano te ha dado más libertad, actualízalo para que aparezcan los ejercicios nuevos.</p>
+      <div class="choice-row">
+        <button class="btn ghost small" data-action="ortho-checked" data-side="${k.side}">Sigue igual</button>
+        ${k.carga !== 'total' ? `<button class="btn ghost small" data-action="ortho-carga" data-side="${k.side}" data-value="total">Ya tengo carga total</button>` : ''}
+        <a class="btn ghost small" href="#ajustes/indicaciones">Cambiar</a>
+      </div>
+    </div>`;
+  }
+
+  function adviceCard(a) {
+    const k = a.knee;
+    const dismiss = `<button class="btn ghost small" data-action="advice-dismiss" data-id="${esc(a.id)}">${a.type === 'done' ? 'Entendido' : 'Ahora no'}</button>`;
+    if (a.type === 'done') {
+      return `<div class="card prompt good k-${k.side}">
+        <p><i class="kdot"></i><b>¡La ${esc(k.name)} cumple los criterios de vuelta al deporte!</b></p>
+        <p class="section-sub">Confírmalo con tu cirujano y tu fisio antes de volver a competir.</p>
+        <div class="choice-row">${dismiss}</div></div>`;
+    }
+    if (a.type === 'ready') {
+      const when = a.daysToNext > 0
+        ? `Por tiempo pasaría a la fase ${a.next} dentro de ${a.daysToNext} ${a.daysToNext === 1 ? 'día' : 'días'}. Si tu fisio está de acuerdo, puedes adelantarla.`
+        : `Ya le toca por tiempo pasar a la fase ${a.next}.`;
+      return `<div class="card prompt good k-${k.side}">
+        <p><i class="kdot"></i><b>La ${esc(k.name)} cumple todos los criterios de la fase ${a.phase}.</b></p>
+        <p class="section-sub">${when}</p>
+        <div class="choice-row">
+          <button class="btn primary small" data-action="phase-set" data-side="${k.side}" data-value="${a.next}">Pasar a la fase ${a.next}</button>
+          ${dismiss}
+        </div></div>`;
+    }
+    return `<div class="card prompt k-${k.side}">
+      <p><i class="kdot"></i><b>La ${esc(k.name)} ha pasado a la fase ${a.phase} por tiempo.</b></p>
+      <p class="section-sub">De la fase ${a.prev} has marcado ${a.met} de ${a.total} criterios. Revísalos con tu fisio: si todavía no los cumple, puedes mantenerla en la fase ${a.prev} unos días más.</p>
+      <div class="choice-row">
+        <a class="btn ghost small" href="#plan">Revisar criterios</a>
+        <button class="btn ghost small" data-action="phase-set" data-side="${k.side}" data-value="${a.prev}">Mantener en fase ${a.prev}</button>
+        ${dismiss}
+      </div></div>`;
+  }
+
+  /** Lista de ejercicios que tocan por fase pero aún no se pueden hacer, con el motivo. */
+  function waitingList(items, sectionKnee) {
+    if (!items.length) return '';
+    const why = (w) => {
+      if (w.reason === 'fase') return w.unlockKey ? 'hacia el ' + D.format(w.unlockKey, { day: 'numeric', month: 'short' }) : '';
+      const who = sectionKnee && sectionKnee.side === w.blocker.side ? '' : ` la ${w.blocker.side === 'der' ? 'derecha' : 'izquierda'}`;
+      if (w.reason === 'carga') return w.blocker.carga === 'sin' ? `cuando puedas apoyar${who}` : `con carga total${who}`;
+      return `con más flexión permitida${who}`;
+    };
+    const allFase = items.every((w) => w.reason === 'fase');
+    const title = allFase ? `Esperando a la ${items[0].blocker.name}` : 'En espera';
+    const intro = allFase
+      ? `Son de la fase ${sectionKnee.phase} de esta rodilla, pero trabajan las dos piernas: llegarán cuando la ${items[0].blocker.name} esté preparada (fecha aproximada, si todo va bien).`
+      : 'Te tocan por fase, pero todavía no se pueden hacer por la carga o el límite de flexión que tienes ahora.';
+    return `<details class="card waiting">
+        <summary>${I.lock}<span>${esc(title)} <small>(${items.length})</small></span>${I.chevron}</summary>
+        <p class="section-sub">${esc(intro)}</p>
+        <ul class="plain-list">${items.map((w) => `<li><span>${esc(w.ex.name)}</span><small>${esc(why(w))}</small></li>`).join('')}</ul>
+      </details>`;
+  }
+
   // ─────────────────────────── HOY ───────────────────────────
   function ring(pct) {
     const r = 30, c = 2 * Math.PI * r;
@@ -280,17 +369,14 @@
   function kneeSection(sec, ctx) {
     const k = sec.knee;
     const items = sec.items.slice().sort(byOptional);
-    const waiting = sec.waiting.length ? `
-      <details class="card waiting">
-        <summary>${I.lock}<span>Esperando a la ${esc(sec.waiting[0].blocker.name)} <small>(${sec.waiting.length})</small></span>${I.chevron}</summary>
-        <p class="section-sub">Son de la fase ${k.phase} de esta rodilla, pero trabajan las dos piernas: llegarán cuando la ${esc(sec.waiting[0].blocker.name)} esté preparada (fecha aproximada, si todo va bien).</p>
-        <ul class="plain-list">${sec.waiting.map((w) => `<li><span>${esc(w.ex.name)}</span><small>${w.unlockKey ? 'hacia el ' + esc(D.format(w.unlockKey, { day: 'numeric', month: 'short' })) : ''}</small></li>`).join('')}</ul>
-      </details>` : '';
+    const waiting = waitingList(sec.waiting, k);
+    const ortho = orthoSummary(k);
     return `<section class="knee-section k-${k.side}">
       <h2><i class="kdot"></i>Rodilla ${k.label.toLowerCase()} <small>· ${k.presurgery ? 'antes de operarte' : `fase ${k.phase}`}</small></h2>
       <p class="section-sub">${k.presurgery
         ? 'Prepárala para la cirugía: hazlos solo con esta pierna.'
         : `Hazlos solo con la pierna ${k.label.toLowerCase()}.`}</p>
+      ${ortho ? `<p class="ortho-line"><a href="#ajustes/indicaciones">${esc(ortho)}</a></p>` : ''}
       ${items.length ? `<ul class="ex-list">${items.map(exerciseRow).join('')}</ul>` : '<p class="empty">Hoy no tiene ejercicios propios.</p>'}
       ${waiting}
     </section>`;
@@ -323,6 +409,8 @@
     const hasLogToday = !!s.logs[ctx.refKey] || !isToday;
     const canPrev = key > D.addDays(today, -MAX_DAYS_BACK);
     const bothItems = d.both.slice().sort(byOptional);
+    const prompts = isToday ? Plan.orthoPrompts(s, ctx) : [];
+    const advice = isToday ? Plan.phaseAdvice(s, ctx) : [];
     const bothSub = !ctx.sameDate && !ctx.samePhase
       ? `Trabajan las dos rodillas a la vez, así que van al ritmo de la ${esc(ctx.recent.name)} (operada más tarde).`
       : 'Trabajan las dos rodillas a la vez.';
@@ -349,6 +437,8 @@
       ${isToday ? installHint() : ''}
       ${ctx.sameDate ? `<div class="callout info">${I.info}<p>Las dos rodillas tienen la misma fecha de cirugía. Si te operaron en fechas distintas, <a href="#perfil">corrige las fechas</a> y el plan se adaptará a cada una.</p></div>` : ''}
       ${isToday ? alerts.map(alertCard).join('') : ''}
+      ${prompts.map(orthoCard).join('')}
+      ${advice.map(adviceCard).join('')}
       ${!hasLogToday ? `<a class="card cta" href="#registro">${I.registro}<span><b>¿Cómo están hoy tus rodillas?</b><small>Anota dolor, hinchazón y ángulos de cada una: 1 minuto</small></span>${I.chevron}</a>` : ''}
 
       <details class="card precautions">
@@ -358,10 +448,11 @@
 
       <p class="section-sub how-to">Toca el círculo cada vez que completes una sesión, y el nombre para ver cómo se hace.</p>
 
-      ${bothItems.length ? `<section>
+      ${bothItems.length || d.bothWaiting.length ? `<section>
         <h2>Con las dos piernas</h2>
         <p class="section-sub">${bothSub}</p>
-        <ul class="ex-list">${bothItems.map(exerciseRow).join('')}</ul>
+        ${bothItems.length ? `<ul class="ex-list">${bothItems.map(exerciseRow).join('')}</ul>` : ''}
+        ${waitingList(d.bothWaiting, null)}
       </section>` : ''}
 
       ${d.knees.map((sec) => kneeSection(sec, ctx)).join('')}
@@ -678,6 +769,13 @@
   }
 
   // ─────────────────────────── PLAN ───────────────────────────
+  function critCounts(s, ctx, ph) {
+    return ctx.ordered.map((k) => {
+      const st2 = Plan.criteriaStatus(s, k.side, ph.id);
+      return `${k.label} ${st2.met}/${st2.total}${st2.all ? ' ✓' : ''}`;
+    }).join(' · ');
+  }
+
   const legsTag = { one: 'una pierna', both: 'dos piernas', any: 'general' };
 
   function phaseExercises(ph, ctx, s) {
@@ -711,8 +809,7 @@
     const phases = P.PHASES.filter((ph) => ph.id > 0 || showPrehab).map((ph) => {
       const here = ctx.ordered.filter((k) => k.phase === ph.id);
       const badges = here.map((k) => `<span class="kbadge k-${k.side}"><i class="kdot"></i>${k.label}</span>`).join('');
-      const counts = ctx.ordered.map((k) =>
-        `${k.label} ${ph.criteria.filter((c) => s.criteria[k.side + ':' + c.id]).length}/${ph.criteria.length}`).join(' · ');
+      const counts = critCounts(s, ctx, ph);
       return `<details class="card phase${here.length ? ' current' : ''}"${here.length ? ' open' : ''}>
         <summary>
           <span class="phase-num">${ph.id}</span>
@@ -787,6 +884,35 @@
         <option value="">${kc.presurgery ? 'Aún sin operar' : `Automática (ahora: fase ${kc.phaseAuto})`}</option>
         ${P.PHASES.filter((ph) => ph.id > 0).map((ph) => `<option value="${ph.id}"${s.phaseOverride[kc.side] === ph.id ? ' selected' : ''}>Fase ${ph.id} · ${esc(ph.short)}</option>`).join('')}
       </select></label>`;
+    const orthoKnee = (kc) => {
+      const o = s.ortho[kc.side] || {};
+      const dis = kc.presurgery ? ' disabled' : '';
+      const usual = (txt) => `Lo habitual (ahora: ${txt})`;
+      const autoCarga = kc.repair && kc.day < 42 ? 'carga parcial' : 'carga total';
+      const autoFlex = kc.repair && kc.day < 42 ? '90°' : 'sin límite';
+      const since = [o.cargaDate, o.flexDate].filter(Boolean).sort().pop();
+      return `<div class="ortho-knee k-${kc.side}">
+        <b><i class="kdot"></i>Rodilla ${kc.label.toLowerCase()}</b>
+        ${kc.presurgery ? '<p class="section-sub">Todavía sin operar.</p>' : ''}
+        <label class="field"><span class="field-label">Carga al caminar</span>
+          <select class="select" data-ortho="carga" data-side="${kc.side}"${dis}>
+            <option value="">${usual(autoCarga)}</option>
+            ${Object.keys(P.CARGA).map((v) => `<option value="${v}"${o.carga === v ? ' selected' : ''}>${esc(P.CARGA[v])}</option>`).join('')}
+          </select></label>
+        <label class="field"><span class="field-label">Límite de flexión</span>
+          <select class="select" data-ortho="flexMax" data-side="${kc.side}"${dis}>
+            <option value="">${usual(autoFlex)}</option>
+            <option value="0"${o.flexMax === 0 ? ' selected' : ''}>Sin límite</option>
+            ${[60, 90, 110, 120].map((v) => `<option value="${v}"${o.flexMax === v ? ' selected' : ''}>Hasta ${v}°</option>`).join('')}
+          </select></label>
+        <label class="field"><span class="field-label">Rodillera</span>
+          <select class="select" data-ortho="rodillera" data-side="${kc.side}"${dis}>
+            <option value="">No indicado</option>
+            ${Object.keys(P.RODILLERA).map((v) => `<option value="${v}"${o.rodillera === v ? ' selected' : ''}>${esc(P.RODILLERA[v])}</option>`).join('')}
+          </select></label>
+        ${since ? `<p class="section-sub">Anotado el ${esc(D.format(since, { day: 'numeric', month: 'long' }))}.</p>` : ''}
+      </div>`;
+    };
     const hidden = Object.keys(s.hidden || {}).filter((k) => s.hidden[k]).map((k) => {
       const [id, side] = k.split('@');
       const ex = findExercise(id);
@@ -801,6 +927,12 @@
         <h2>Tus cirugías</h2>
         ${ctx.ordered.map(kneeInfo).join('')}
         <a class="btn ghost small" href="#perfil">Editar datos de las cirugías</a>
+      </section>
+
+      <section class="card" id="indicaciones">
+        <h2>Indicaciones de tu cirujano</h2>
+        <p class="section-sub">Lo que te haya dicho para cada rodilla. Los ejercicios de pie aparecen según la carga que tengas, y el límite de flexión sale en los avisos.</p>
+        ${ctx.ordered.map(orthoKnee).join('')}
       </section>
 
       <section class="card">
@@ -1151,6 +1283,32 @@
       const a = Plan.adherence(st(), dateKey);
       if (c === it.perDay && a && a.pct >= 1) toast(dateKey === D.todayKey() ? '¡Plan de hoy completado! 💪' : 'Plan de ese día completado');
     },
+    'ortho-carga'(el) {
+      const side = el.dataset.side, v = el.dataset.value;
+      Store.update((s) => {
+        const o = s.ortho[side] = s.ortho[side] || {};
+        o.carga = v; o.cargaDate = D.todayKey(); delete o.checkedDate;
+      });
+      toast(`${sideName(side)}: ${CARGA_SHORT[v].toLowerCase()}`);
+      render();
+    },
+    'ortho-checked'(el) {
+      Store.update((s) => { (s.ortho[el.dataset.side] = s.ortho[el.dataset.side] || {}).checkedDate = D.todayKey(); });
+      toast('Anotado: sigue igual');
+      render();
+    },
+    'phase-set'(el) {
+      const side = el.dataset.side, v = parseInt(el.dataset.value, 10);
+      const k = Plan.context(st()).bySide[side];
+      if (v > k.phaseAuto && !confirm(`¿Pasar la ${k.name} a la fase ${v} antes de lo previsto? Hazlo solo si tu fisio está de acuerdo. Los plazos de seguridad de la cirugía se siguen respetando.`)) return;
+      Store.update((s) => { if (v === k.phaseAuto) delete s.phaseOverride[side]; else s.phaseOverride[side] = v; });
+      toast(`${sideName(side)}: fase ${v}`);
+      render();
+    },
+    'advice-dismiss'(el) {
+      Store.update((s) => { s.prefs.dismissed[el.dataset.id] = true; });
+      render();
+    },
     'hoy-prev'() { ui.hoyDate = D.addDays(hoyKey(), -1); render(); },
     'hoy-next'() {
       const next = D.addDays(hoyKey(), 1);
@@ -1288,11 +1446,23 @@
       const details = t.closest('details');
       const ph = P.PHASES.find((x) => String(x.id) === t.dataset.phase);
       const counts = details && details.querySelector('[data-counts]');
-      if (ph && counts) {
-        const s = st();
-        counts.textContent = Plan.context(s).ordered.map((k) =>
-          `${k.label} ${ph.criteria.filter((c) => s.criteria[k.side + ':' + c.id]).length}/${ph.criteria.length}`).join(' · ');
-      }
+      if (ph && counts) counts.textContent = critCounts(st(), Plan.context(st()), ph);
+    } else if (t.dataset.ortho) {
+      const side = t.dataset.side, field = t.dataset.ortho, v = t.value;
+      Store.update((s) => {
+        const o = s.ortho[side] = s.ortho[side] || {};
+        delete o.checkedDate;
+        if (field === 'carga') {
+          if (v) { o.carga = v; o.cargaDate = D.todayKey(); } else { delete o.carga; delete o.cargaDate; }
+        } else if (field === 'flexMax') {
+          if (v !== '') { o.flexMax = parseInt(v, 10); o.flexDate = D.todayKey(); } else { delete o.flexMax; delete o.flexDate; }
+        } else if (field === 'rodillera') {
+          if (v) o.rodillera = v; else delete o.rodillera;
+        }
+        if (!Object.keys(o).length) delete s.ortho[side];
+      });
+      toast(`${sideName(side)}: indicación guardada`);
+      render();
     } else if (t.dataset.phaseSide) {
       const side = t.dataset.phaseSide;
       Store.update((s) => {

@@ -585,3 +585,17 @@ legend small { color: var(--text-2); font-weight: 500; }
 .repair-note { display: block; margin-top: 3px; color: var(--warn-ink); font-size: .82rem; }
 .criteria li > span:first-child { display: flex; flex-direction: column; }
 .t-note { color: var(--text-2); font-size: .8rem; margin: 14px 0 0; }
+
+/* ───────────── v2.2: indicaciones y consejos ───────────── */
+.prompt { border-left: 4px solid var(--knee); }
+.prompt.good { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.prompt > p:first-child { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+.prompt > p:first-child .kdot { margin-top: 6px; }
+.prompt .section-sub { margin-bottom: 10px; }
+.choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.prompt-links { margin: 10px 0 0; font-size: .85rem; color: var(--text-2); }
+.prompt-links a, .prompt-links .link { font-size: .85rem; }
+.ortho-line { margin: -6px 0 10px; font-size: .85rem; }
+.ortho-line a { color: var(--warn-ink); text-decoration: none; font-weight: 600; }
+.ortho-knee { padding: 10px 0 4px 12px; border-left: 3px solid var(--knee); margin: 0 0 14px; }
+.ortho-knee > b { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }

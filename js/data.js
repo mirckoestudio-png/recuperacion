@@ -144,6 +144,9 @@
    *                        rodillas lo permiten (va al ritmo de la operada más tarde)
    *               'any'  = cuidado general: aparece si alguna rodilla lo necesita
    *  phases       fases en las que aparece (0 = antes de operarse)
+   *  load         carga que necesita la rodilla que trabaja: 'none' (tumbado/sentado),
+   *               'partial' (de pie repartiendo el peso o con poca carga) o 'full'
+   *  needsFlex    flexión mínima para poder hacerlo (si hay un límite menor, espera)
    *  perDay       veces al día (cada toque en la app cuenta una)
    *  optional     no cuenta para el % del día (días alternos, depende de autorización…)
    *  timer        { work, rest, reps } en segundos para el temporizador guiado
@@ -151,7 +154,8 @@
    *                 minDay        para todos
    *                 repairMinDay  si hay sutura de menisco
    *                 hamstringMinDay si el injerto es de isquiotibiales
-   *  notes        avisos según tu cirugía: repair (sutura menisco), hamstring, btb
+   *  notes        avisos según tu cirugía: repair (sutura menisco), hamstring, btb;
+   *               carga (sale con carga parcial) y flex (sale si hay límite; {max} = grados)
    */
   var EXERCISES = [
     // ───────────── Fase 1–2 ─────────────
@@ -159,6 +163,7 @@
       id: 'hielo',
       name: 'Hielo, elevación y compresión',
       legs: 'one',
+      load: 'none',
       phases: [1, 2],
       perDay: 3,
       dose: '15–20 min, 3–4 veces al día y después de ejercitarte',
@@ -174,6 +179,7 @@
       id: 'tobillos',
       name: 'Bombeo de tobillos',
       legs: 'any',
+      load: 'none',
       phases: [1, 2],
       perDay: 4,
       dose: '20 repeticiones cada 1–2 horas mientras estés despierto/a',
@@ -188,6 +194,7 @@
       id: 'cuadriceps-iso',
       name: 'Contracción de cuádriceps',
       legs: 'one',
+      load: 'none',
       phases: [0, 1, 2],
       perDay: 3,
       dose: '10 repeticiones de 10 s, 3 veces al día',
@@ -203,6 +210,7 @@
       id: 'extension-pasiva',
       name: 'Extensión pasiva con talón elevado',
       legs: 'one',
+      load: 'none',
       phases: [0, 1, 2],
       perDay: 3,
       dose: '10 min, 3–4 veces al día',
@@ -219,6 +227,7 @@
       id: 'rotula',
       name: 'Movilización de rótula',
       legs: 'one',
+      load: 'none',
       phases: [1, 2],
       perDay: 2,
       dose: '2 min, 2 veces al día',
@@ -233,6 +242,7 @@
       id: 'deslizamiento-talon',
       name: 'Deslizamiento de talón (flexión)',
       legs: 'one',
+      load: 'none',
       phases: [0, 1, 2],
       perDay: 3,
       dose: '10–15 repeticiones, 3 veces al día',
@@ -244,13 +254,14 @@
         'Mantén 5 s en el punto de tensión y vuelve a estirar.'
       ],
       notes: {
-        repair: 'Sutura de menisco: no pases de 90° las primeras 4–6 semanas (o el límite que te indique tu cirujano).'
+        flex: 'No pases de {max}°.'
       }
     },
     {
       id: 'elevacion-recta',
       name: 'Elevación de pierna recta',
       legs: 'one',
+      load: 'none',
       phases: [0, 1, 2],
       perDay: 2,
       dose: '3 series de 10, 1–2 veces al día',
@@ -266,6 +277,7 @@
       id: 'abduccion-cadera',
       name: 'Abducción de cadera de lado',
       legs: 'one',
+      load: 'none',
       phases: [0, 1, 2, 3],
       perDay: 1,
       dose: '3 series de 10–15',
@@ -282,6 +294,7 @@
       id: 'transferencias',
       name: 'Transferencias de peso',
       legs: 'both',
+      load: 'partial',
       phases: [2],
       perDay: 2,
       dose: '2–3 min, 2 veces al día',
@@ -293,12 +306,13 @@
         'Rodillas rectas pero sin bloquearlas.'
       ],
       caution: 'Carga solo el peso que te haya permitido tu cirujano.',
-      notes: { repair: 'Sutura de menisco: carga solo el peso que te haya permitido tu cirujano (a menudo es parcial hasta la semana 4–6).', repairUntil: 42 }
+      notes: { carga: 'Carga parcial: pasa a esa pierna solo el peso que te indicó tu cirujano.' }
     },
     {
       id: 'marcha',
       name: 'Práctica de marcha',
       legs: 'both',
+      load: 'partial',
       phases: [2],
       perDay: 2,
       dose: '5–10 min, 2 veces al día',
@@ -311,14 +325,14 @@
         'Reduce las muletas solo cuando te autoricen: 2 → 1 → ninguna.'
       ],
       notes: {
-        repair: 'Sutura de menisco: suele indicarse carga parcial y rodillera bloqueada en extensión 4–6 semanas. Sigue la pauta de tu cirujano.',
-        repairUntil: 42
+        carga: 'Carga parcial: camina con las muletas y apoya solo el peso que te indicó tu cirujano.'
       }
     },
     {
       id: 'mini-sentadilla',
       name: 'Mini sentadilla (0–45°)',
       legs: 'both',
+      load: 'full',
       phases: [0, 2],
       perDay: 1,
       dose: '3 series de 10–15',
@@ -328,13 +342,13 @@
         'Baja como si fueras a sentarte un poco (máximo 45°).',
         'Rodillas alineadas con el segundo dedo del pie, peso repartido en las dos piernas.',
         'Sube apretando los glúteos.'
-      ],
-      notes: { repair: 'Sutura de menisco: hazla solo si tu cirujano ya permite cargar peso en esa pierna. Con carga parcial, apóyate más en la otra pierna y en la encimera.', repairUntil: 42 }
+      ]
     },
     {
       id: 'puente',
       name: 'Puente de glúteos',
       legs: 'both',
+      load: 'partial',
       phases: [0, 2, 3],
       perDay: 1,
       dose: '3 series de 10–12, manteniendo 3 s arriba',
@@ -346,7 +360,7 @@
         'Mantén 3 s y baja despacio.'
       ],
       notes: {
-        repair: 'Sutura de menisco: aleja los pies del glúteo para no pasar de 90° de flexión.',
+        flex: 'Para no pasar de {max}°, aleja los pies del glúteo.',
         hamstring: 'Injerto de isquiotibiales: si notas tirón en la parte de atrás del muslo, aleja más los pies.'
       }
     },
@@ -354,6 +368,7 @@
       id: 'talones',
       name: 'Elevación de talones',
       legs: 'both',
+      load: 'full',
       phases: [0, 2, 3],
       perDay: 1,
       dose: '3 series de 15',
@@ -362,18 +377,19 @@
         'De pie con apoyo.',
         'Sube sobre las puntas de los dos pies, mantén 1–2 s y baja despacio.',
         'Progresión: con una sola pierna.'
-      ],
-      notes: { repair: 'Sutura de menisco: carga solo el peso que te haya permitido tu cirujano (a menudo es parcial hasta la semana 4–6).', repairUntil: 42 }
+      ]
     },
     {
       id: 'bicicleta',
       name: 'Bicicleta estática',
       legs: 'both',
+      load: 'partial',
       phases: [0, 2, 3, 4],
       perDay: 1,
       dose: 'Fase 2: 10–15 min sin resistencia · Fase 3–4: 20–30 min con resistencia progresiva',
       timer: { work: 900 },
       gate: { repairMinDay: 42 },
+      needsFlex: 110,
       why: 'Mejora la movilidad y la circulación y empieza a recuperar tu forma física sin impacto.',
       how: [
         'Sillín alto, para que la rodilla no se doble demasiado.',
@@ -386,6 +402,7 @@
       id: 'equilibrio',
       name: 'Equilibrio a una pierna',
       legs: 'one',
+      load: 'full',
       phases: [0, 2, 3, 4],
       perDay: 1,
       dose: '3 × 30 s',
@@ -404,6 +421,7 @@
       id: 'sentadilla',
       name: 'Sentadilla a silla',
       legs: 'both',
+      load: 'full',
       phases: [3, 4],
       perDay: 1,
       dose: '3 series de 10–12',
@@ -422,6 +440,7 @@
       id: 'subida-escalon',
       name: 'Subida a escalón',
       legs: 'one',
+      load: 'full',
       phases: [3, 4],
       perDay: 1,
       dose: '3 series de 10',
@@ -436,6 +455,7 @@
       id: 'bajada-escalon',
       name: 'Bajada de escalón controlada',
       legs: 'one',
+      load: 'full',
       phases: [3, 4],
       perDay: 1,
       dose: '3 series de 8',
@@ -450,6 +470,7 @@
       id: 'banda-lateral',
       name: 'Pasos laterales con banda',
       legs: 'both',
+      load: 'full',
       phases: [3, 4],
       perDay: 1,
       dose: '3 series de 10 pasos hacia cada lado',
@@ -464,6 +485,7 @@
       id: 'peso-muerto',
       name: 'Peso muerto rumano',
       legs: 'both',
+      load: 'full',
       phases: [3, 4, 5],
       perDay: 1,
       dose: '3 series de 10',
@@ -479,6 +501,7 @@
       id: 'curl-isquios',
       name: 'Curl de isquiotibiales',
       legs: 'one',
+      load: 'none',
       phases: [3, 4, 5],
       perDay: 1,
       dose: '3 series de 12',
@@ -497,6 +520,7 @@
       id: 'extension-rodilla',
       name: 'Extensión de rodilla sentado/a',
       legs: 'one',
+      load: 'none',
       phases: [3, 4, 5],
       perDay: 1,
       dose: '3 series de 12',
@@ -511,6 +535,7 @@
       id: 'prensa',
       name: 'Prensa de piernas',
       legs: 'both',
+      load: 'partial',
       phases: [3, 4, 5],
       perDay: 1,
       optional: true,
@@ -529,6 +554,7 @@
       id: 'plancha-lateral',
       name: 'Plancha lateral',
       legs: 'both',
+      load: 'partial',
       phases: [3, 4, 5],
       perDay: 1,
       dose: '3 × 20–30 s por lado',
@@ -546,6 +572,7 @@
       id: 'sentadilla-bulgara',
       name: 'Sentadilla búlgara',
       legs: 'both',
+      load: 'full',
       phases: [4, 5],
       perDay: 1,
       dose: '3 series de 8 por pierna',
@@ -561,6 +588,7 @@
       id: 'zancadas',
       name: 'Zancadas',
       legs: 'both',
+      load: 'full',
       phases: [4, 5],
       perDay: 1,
       dose: '3 series de 8 por pierna',
@@ -579,6 +607,7 @@
       id: 'sentadilla-una-pierna',
       name: 'Sentadilla a una pierna a cajón',
       legs: 'one',
+      load: 'full',
       phases: [4, 5],
       perDay: 1,
       dose: '3 series de 8',
@@ -594,6 +623,7 @@
       id: 'carrera',
       name: 'Carrera progresiva (caminar–trotar)',
       legs: 'both',
+      load: 'full',
       phases: [4, 5],
       perDay: 1,
       optional: true,
@@ -611,6 +641,7 @@
       id: 'saltos-bilaterales',
       name: 'Saltos con dos piernas y aterrizajes',
       legs: 'both',
+      load: 'full',
       phases: [4, 5],
       perDay: 1,
       optional: true,
@@ -629,6 +660,7 @@
       id: 'saltos-una-pierna',
       name: 'Saltos a una pierna',
       legs: 'one',
+      load: 'full',
       phases: [5],
       perDay: 1,
       optional: true,
@@ -644,6 +676,7 @@
       id: 'agilidad',
       name: 'Agilidad y cambios de dirección',
       legs: 'both',
+      load: 'full',
       phases: [5],
       perDay: 1,
       optional: true,
@@ -660,6 +693,7 @@
       id: 'nordicos',
       name: 'Nórdicos de isquiotibiales',
       legs: 'both',
+      load: 'partial',
       phases: [5],
       perDay: 1,
       optional: true,
@@ -675,6 +709,7 @@
       id: 'prevencion',
       name: 'Calentamiento preventivo (tipo FIFA 11+)',
       legs: 'both',
+      load: 'full',
       phases: [5],
       perDay: 1,
       optional: true,
@@ -756,12 +791,27 @@
     nose: 'No lo sé'
   };
 
+  // Indicaciones del cirujano para cada rodilla (se fijan en Ajustes)
+  var CARGA = {
+    sin: 'Sin apoyar',
+    parcial: 'Carga parcial',
+    total: 'Carga total'
+  };
+
+  var RODILLERA = {
+    bloqueada: 'Bloqueada en extensión',
+    abierta: 'Con rango de movimiento',
+    ninguna: 'Ya sin rodillera'
+  };
+
   window.PROTOCOL = {
     PHASES: PHASES,
     EXERCISES: EXERCISES,
     RED_FLAGS: RED_FLAGS,
     TIPS: TIPS,
     MENISCUS: MENISCUS,
+    CARGA: CARGA,
+    RODILLERA: RODILLERA,
     GRAFTS: GRAFTS
   };
 })();
