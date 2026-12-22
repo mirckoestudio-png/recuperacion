@@ -178,9 +178,18 @@
     return merged;
   }
 
-  /** Plan del día. */
+  /** Plan del día (ejercicios en tierra y los de tu fisio). */
   function daily(state, refKey) {
-    var ctx = context(state, refKey);
+    return build(state, context(state, refKey), P.EXERCISES, { custom: true });
+  }
+
+  /**
+   * Construye la lista del día a partir de un catálogo de ejercicios.
+   * opts.custom: añade los ejercicios de tu fisio · opts.pool: reglas de la pileta
+   * (de pie en el agua apoyan las dos piernas) · opts.extra(ex): texto extra (profundidad).
+   */
+  function build(state, ctx, list, opts) {
+    opts = opts || {};
     var doneDay = (state.done && state.done[ctx.refKey]) || {};
     var hidden = state.hidden || {};
     var both = [];
@@ -195,19 +204,27 @@
         perDay: ex.perDay || 1,
         optional: !!ex.optional,
         custom: false,
-        notes: notes
+        notes: notes,
+        extra: opts.extra ? opts.extra(ex) : null
       };
     }
 
-    P.EXERCISES.forEach(function (ex) {
+    list.forEach(function (ex) {
       if (hidden[ex.id]) return;
+      if (opts.skip && opts.skip(ex)) return;
       if (ex.legs === 'one') {
         ctx.knees.forEach(function (k) {
           if (ex.phases.indexOf(k.phase) === -1) return;
           if (hidden[ex.id + '@' + k.side]) return; // oculto solo para esta rodilla
           if (!k.presurgery && k.day < gateFor(ex, k).minDay) return;
           var why = limitReason(ex, k);
-          if (why) { waiting[k.side].push({ ex: ex, blocker: k, reason: why }); return; }
+          var blockedBy = k;
+          if (!why && opts.pool) {
+            // En la pileta, mientras una pierna trabaja la otra apoya: también necesita la carga
+            var other = ctx.knees.find(function (o) { return o !== k && !o.presurgery && LOAD_RANK[o.carga] < LOAD_NEED[ex.load || 'none']; });
+            if (other) { why = 'carga'; blockedBy = other; }
+          }
+          if (why) { waiting[k.side].push({ ex: ex, blocker: blockedBy, reason: why }); return; }
           perKnee[k.side].push(item(ex, ex.id + '@' + k.side, k,
             notesFor(ex, k).map(function (t) { return { side: null, text: t }; })));
         });
@@ -233,7 +250,7 @@
       }
     });
 
-    (state.custom || []).forEach(function (c) {
+    (opts.custom ? state.custom || [] : []).forEach(function (c) {
       var it = {
         ex: c, key: c.id, side: c.knee === 'der' || c.knee === 'izq' ? c.knee : null,
         count: doneDay[c.id] || 0, perDay: c.perDay || 1, optional: false, custom: true, notes: []
@@ -249,6 +266,57 @@
         return { knee: k, items: perKnee[k.side], waiting: waiting[k.side] };
       })
     };
+  }
+
+  // ───────────── Pileta ─────────────
+
+  /** ¿Está desbloqueada la pileta? Hace falta la autorización, posterior a todas las cirugías. */
+  function poolUnlocked(state, ctx) {
+    var pool = state.pool || {};
+    if (!pool.cleared) return false;
+    return !pool.clearedDate || ctx.knees.every(function (k) { return k.date <= pool.clearedDate; });
+  }
+
+  /** Dónde hacer cada ejercicio según la carga y lo que tiene tu pileta. */
+  function poolDepth(ex, ctx, pool) {
+    var depths = (pool && pool.depths) || {};
+    var d = ex.depth;
+    if (d === 'auto') d = ctx.knees.some(function (k) { return k.carga === 'parcial'; }) ? 'cuello' : 'pecho';
+    if (d === 'cuello' && depths.cuello === false) d = 'pecho';
+    return d;
+  }
+
+  /** Ejercicios de pileta del día (vacío si aún no está desbloqueada). */
+  function poolDaily(state, refKey) {
+    var ctx = context(state, refKey);
+    var pool = state.pool || {};
+    var unlocked = poolUnlocked(state, ctx);
+    if (!unlocked) {
+      return { ctx: ctx, unlocked: false, both: [], bothWaiting: [], knees: ctx.ordered.map(function (k) { return { knee: k, items: [], waiting: [] }; }) };
+    }
+    var d = build(state, ctx, P.POOL, {
+      pool: true,
+      // Lo que necesita la parte honda o los escalones no sale si tu pileta no los tiene
+      skip: function (ex) {
+        return (ex.depth === 'hondo' && pool.depths && pool.depths.cuello === false) ||
+          (ex.depth === 'escalones' && pool.escalones === false);
+      },
+      extra: function (ex) { return P.POOL_DEPTHS[poolDepth(ex, ctx, pool)]; }
+    });
+    d.unlocked = true;
+    return d;
+  }
+
+  /** Días de esta semana (lunes a domingo) con algún ejercicio de pileta hecho. */
+  function poolDaysThisWeek(state, refKey) {
+    refKey = refKey || D.todayKey();
+    var monday = D.addDays(refKey, -D.weekday(refKey));
+    var n = 0;
+    for (var i = 0; i < 7; i++) {
+      var day = (state.done || {})[D.addDays(monday, i)] || {};
+      if (Object.keys(day).some(function (k) { return k.indexOf('agua-') === 0; })) n++;
+    }
+    return n;
   }
 
   function allItems(d) {
@@ -497,6 +565,10 @@
     limitReason: limitReason,
     criteriaStatus: criteriaStatus,
     phaseAdvice: phaseAdvice,
-    orthoPrompts: orthoPrompts
+    orthoPrompts: orthoPrompts,
+    poolUnlocked: poolUnlocked,
+    poolDepth: poolDepth,
+    poolDaily: poolDaily,
+    poolDaysThisWeek: poolDaysThisWeek
   };
 })(typeof window !== 'undefined' ? window : globalThis);

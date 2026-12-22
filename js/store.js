@@ -67,6 +67,8 @@
       // Indicaciones del cirujano por rodilla; sin valor = la app usa lo habitual
       // { der: { carga: 'sin'|'parcial'|'total', cargaDate, rodillera, flexMax: 0 (sin límite) | grados, flexDate, checkedDate } }
       ortho: {},
+      // Pileta: autorización (heridas cerradas + cirujano) y cómo es la pileta
+      pool: { cleared: false, depths: { pecho: true, cuello: true, ombligo: true }, escalones: true, temp: 28 },
       prefs: { installHintDismissed: false, dismissed: {} }
     };
   }
@@ -209,6 +211,20 @@
         if (isDate(o.checkedDate)) c.checkedDate = o.checkedDate;
         if (Object.keys(c).length) out.ortho[k] = c;
       });
+    }
+    if (isObj(s.pool)) {
+      if (s.pool.cleared === true) {
+        out.pool.cleared = true;
+        if (isDate(s.pool.clearedDate)) out.pool.clearedDate = s.pool.clearedDate;
+      }
+      if (isObj(s.pool.depths)) {
+        Object.keys(out.pool.depths).forEach(function (k) {
+          if (typeof s.pool.depths[k] === 'boolean') out.pool.depths[k] = s.pool.depths[k];
+        });
+      }
+      if (typeof s.pool.escalones === 'boolean') out.pool.escalones = s.pool.escalones;
+      var tmp = int(s.pool.temp, 10, 40);
+      if (tmp !== undefined) out.pool.temp = tmp;
     }
     if (isObj(s.prefs)) {
       if (typeof s.prefs.installHintDismissed === 'boolean') out.prefs.installHintDismissed = s.prefs.installHintDismissed;

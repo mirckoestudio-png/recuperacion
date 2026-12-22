@@ -8,7 +8,8 @@ globalThis.localStorage = { getItem: (k) => mem[k] || null, setItem: (k, v) => {
 require(path.join(root, 'js/data.js'));
 require(path.join(root, 'js/store.js'));
 require(path.join(root, 'js/plan.js'));
-const { Plan, DateUtil: D, Store } = globalThis;
+require(path.join(root, 'js/sensors.js'));
+const { Plan, DateUtil: D, Store, Sensors } = globalThis;
 
 const today = D.todayKey();
 let passed = 0;
@@ -389,8 +390,93 @@ test('Datos guardados ilegibles: se guarda una copia aparte y no se pierden', ()
   globalThis.Store = prevStore;
 });
 
+test('Medir con el móvil: ángulo de la rodilla a partir de muslo y espinilla', () => {
+  assert.strictEqual(Sensors.kneeAngle(0, -90), 90, 'sentado, espinilla vertical');
+  assert.strictEqual(Sensors.kneeAngle(45, -45), 90, 'tumbado, talón deslizado');
+  assert.strictEqual(Sensors.kneeAngle(2, -3), 5, 'le faltan 5° para estar recta');
+  assert.strictEqual(Sensors.kneeAngle(-2, 3), -5, 'se pasa 5° de recta');
+  assert.strictEqual(Sensors.kneeAngle(10, -125), 135, 'flexión profunda');
+  const now = 10000;
+  const samples = [{ t: 8000, beta: 50 }, { t: 9300, beta: 10 }, { t: 9600, beta: 12 }, { t: 9900, beta: 11 }];
+  const m = Sensors.summarize(samples, now, 1000, 0);
+  assert.strictEqual(m.n, 3, 'solo el último segundo');
+  assert.strictEqual(Math.round(m.beta), 11);
+  assert.strictEqual(m.spread, 2);
+  assert.strictEqual(Sensors.summarize([], now, 1000, 0), null);
+});
+
+test('Pileta: bloqueada hasta confirmar heridas cerradas y autorización', () => {
+  setKnees(120, 30);
+  const d = Plan.poolDaily(Store.get());
+  assert.strictEqual(d.unlocked, false);
+  assert.strictEqual(Plan.allItems(d).length, 0);
+  Store.update((s) => { s.pool.cleared = true; s.pool.clearedDate = D.addDays(today, -40); });
+  assert.strictEqual(Plan.poolDaily(Store.get()).unlocked, false, 'la derecha se operó después de confirmar');
+  Store.update((s) => { s.pool.clearedDate = today; });
+  assert.strictEqual(Plan.poolDaily(Store.get()).unlocked, true);
+});
+
+test('Pileta: ejercicios por fase de cada rodilla, con la profundidad', () => {
+  setKnees(120, 30);
+  Store.update((s) => { s.pool.cleared = true; s.pool.clearedDate = today; });
+  const d = Plan.poolDaily(Store.get());
+  ['agua-caminar', 'agua-lateral', 'agua-cadera', 'agua-talones', 'agua-pataleo', 'agua-minisentadilla'].forEach((k) => assert(both(d).includes(k), k));
+  ['agua-movilidad@der', 'agua-talon-gluteo@der', 'agua-equilibrio@der'].forEach((k) => assert(kneeKeys(d, 'der').includes(k), k));
+  ['agua-equilibrio@izq', 'agua-escalon@izq'].forEach((k) => assert(kneeKeys(d, 'izq').includes(k), k));
+  assert(knee(d, 'izq').waiting.some((w) => w.ex.id === 'agua-trote' && w.blocker.side === 'der' && w.reason === 'fase'), 'el trote espera a la derecha');
+  const walk = d.both.find((i) => i.key === 'agua-caminar');
+  assert.strictEqual(walk.extra, 'Agua casi al cuello', 'con carga parcial, casi al cuello');
+  assert(walk.notes.some((n) => /casi al cuello/.test(n.text)));
+  setOrtho('der', { carga: 'total', cargaDate: today });
+  assert.strictEqual(Plan.poolDaily(Store.get()).both.find((i) => i.key === 'agua-caminar').extra, 'Agua al pecho');
+});
+
+test('Pileta: sin apoyar una pierna, nada de pie en el agua', () => {
+  setKnees(120, 30);
+  Store.update((s) => { s.pool.cleared = true; s.pool.clearedDate = today; });
+  setOrtho('der', { carga: 'sin', cargaDate: today });
+  const d = Plan.poolDaily(Store.get());
+  assert(d.bothWaiting.some((w) => w.ex.id === 'agua-caminar' && w.blocker.side === 'der'));
+  assert(knee(d, 'izq').waiting.some((w) => w.ex.id === 'agua-equilibrio' && w.blocker.side === 'der' && w.reason === 'carga'), 'la izquierda apoya, pero la derecha también tendría que apoyar');
+  assert(both(d).includes('agua-pataleo'), 'flotando sí');
+  assert(kneeKeys(d, 'der').includes('agua-movilidad@der'), 'sentado en el escalón sí');
+});
+
+test('Pileta: se adapta a lo que tiene tu pileta', () => {
+  setKnees(150, 150, { meniscus: 'meniscectomia', graft: 'htth' });
+  Store.update((s) => { s.pool.cleared = true; s.pool.clearedDate = today; });
+  assert(both(Plan.poolDaily(Store.get())).includes('agua-crol'));
+  Store.update((s) => { s.pool.depths.cuello = false; s.pool.escalones = false; });
+  const d = Plan.poolDaily(Store.get());
+  assert(!both(d).includes('agua-crol') && !both(d).includes('agua-pedaleo'), 'sin parte honda');
+  assert(!kneeKeys(d, 'der').includes('agua-escalon@der'), 'sin escalones');
+});
+
+test('Pileta: no cuenta en el % diario y se cuentan los días de la semana', () => {
+  setKnees(120, 30);
+  Store.update((s) => { s.pool.cleared = true; s.pool.clearedDate = today; s.done[today] = { 'agua-caminar': 1 }; });
+  assert.strictEqual(Plan.adherence(Store.get(), today).pct, 0);
+  assert.strictEqual(Plan.poolDaysThisWeek(Store.get()), 1);
+});
+
+test('Limpieza de los datos de la pileta', () => {
+  const k = D.addDays(today, -30);
+  Store.importJSON(JSON.stringify({ version: 2, logs: {}, done: {}, profile: { knees: { der: { date: k }, izq: { date: k } } },
+    pool: { cleared: 'sí', depths: { pecho: true, cuello: 'no', jacuzzi: true }, escalones: false, temp: 99 } }));
+  const p = Store.get().pool;
+  assert.strictEqual(p.cleared, false);
+  assert.deepStrictEqual(p.depths, { pecho: true, cuello: true, ombligo: true });
+  assert.strictEqual(p.escalones, false);
+  assert.strictEqual(p.temp, 28);
+});
+
 test('Todos los ejercicios tienen tipo de pierna válido', () => {
-  globalThis.PROTOCOL.EXERCISES.forEach((e) => assert(['one', 'both', 'any'].includes(e.legs), e.id));
+  const P = globalThis.PROTOCOL;
+  P.EXERCISES.concat(P.POOL).forEach((e) => {
+    assert(['one', 'both', 'any'].includes(e.legs), e.id);
+    assert(['none', 'partial', 'full'].includes(e.load), 'carga de ' + e.id);
+  });
+  P.POOL.forEach((e) => assert(/^agua-/.test(e.id) && P.POOL_DEPTHS[e.depth] || e.depth === 'auto', 'profundidad de ' + e.id));
 });
 
 console.log(`\n${passed} pruebas OK`);

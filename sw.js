@@ -3,7 +3,7 @@
  * Sirve primero desde la caché y actualiza en segundo plano.
  * Cambia CACHE al publicar una versión nueva.
  */
-const CACHE = 'rodillas-v5';
+const CACHE = 'rodillas-v6';
 const FILES = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const FILES = [
   './js/store.js',
   './js/plan.js',
   './js/charts.js',
+  './js/sensors.js',
   './js/app.js',
   './icons/icon.svg',
   './icons/icon-180.png',

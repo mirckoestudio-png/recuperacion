@@ -15,6 +15,9 @@ Es una app web instalable en el móvil (PWA): funciona sin conexión, no necesit
 
   Toca el círculo de cada ejercicio cada vez que hagas una sesión; toca el nombre para ver cómo se hace, por qué y los avisos según la cirugía de esa rodilla. Con las flechas puedes ir a días anteriores (hasta 30) y marcar lo que se te olvidó.
 - **Temporizador guiado**: para los isométricos, la extensión pasiva, el equilibrio, la bici, etc., con pitidos y vibración (repeticiones, tiempo de aguante y descanso).
+- **Sesión guiada**: un botón en «Hoy» te lleva ejercicio por ejercicio (primero tumbado/sentado, luego de pie y el hielo al final) con su explicación y el temporizador. «Hecho» lo marca, «Saltar» pasa sin marcar; si el temporizador termina, se marca solo. Al final, un resumen.
+- **Medir los ángulos con el móvil**: en el Registro de cada rodilla, «Medir con el móvil» te guía para apoyar el móvil en el muslo y luego en la espinilla; con sus sensores calcula la flexión o la extensión (aprox. ±5°) y la guarda. En iPhone pide permiso para usar los sensores.
+- **Pileta**: ejercicios en el agua según la fase de cada rodilla, con dónde hacer cada uno (agua al pecho, casi al cuello, en los escalones o en la parte honda) y una sesión guiada propia que empieza caminando y va por zonas. Se desbloquea cuando confirmas que las heridas están cerradas y el cirujano te autorizó. Respeta la carga y el límite de flexión, incluye las normas de seguridad (nada de patada de braza, entrar por la escalera…) y cuenta los días de pileta de la semana (lo ideal son 2–3). En «Mi pileta» indicas qué zonas tiene, si tiene escalones y la temperatura.
 - **Registro diario** de cada rodilla: dolor (0–10), hinchazón, flexión y extensión, más notas. Se guarda solo.
 - **Avisos automáticos**: si registras mucho dolor o hinchazón, si a una rodilla le falta extensión, etc.
 - **Progreso**: fase y mejores valores de cada rodilla; gráficos de flexión, extensión y dolor **por día de recuperación** (para comparar el día 30 de una con el día 30 de la otra, con la evolución habitual como referencia) o por fecha; racha y calendario de constancia.
@@ -76,6 +79,7 @@ js/data.js            Contenido del protocolo: fases, ejercicios, señales de al
 js/plan.js            Lógica: fase actual, ejercicios del día, precauciones, avisos, constancia
 js/store.js           Fechas y almacenamiento local (export/import)
 js/charts.js          Gráficos SVG
+js/sensors.js         Cálculo del ángulo de la rodilla con los sensores del móvil
 js/app.js             Pantallas e interacción
 sw.js                 Service worker (modo sin conexión)
 manifest.webmanifest  Datos para instalar la app

@@ -10,13 +10,14 @@
   const D = window.DateUtil;
   const Plan = window.Plan;
   const Charts = window.Charts;
+  const Sensors = window.Sensors;
 
   const appEl = document.getElementById('app');
   const tabbar = document.getElementById('tabbar');
   const modalRoot = document.getElementById('modal-root');
   const toastEl = document.getElementById('toast');
 
-  const VERSION = '2.2.0';
+  const VERSION = '2.3.0';
 
   // Estado de la interfaz (no se guarda)
   const ui = { expanded: {}, logDate: null, hoyDate: null, lastRoute: null };
@@ -46,6 +47,9 @@
     plan: svg('<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>'),
     ajustes: svg('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    play: svg('<path d="M7 4.5v15l12-7.5z"/>'),
+    pileta: svg('<path d="M2 15c1.7 0 1.7-1.3 3.3-1.3S7 15 8.7 15s1.7-1.3 3.3-1.3 1.7 1.3 3.3 1.3 1.7-1.3 3.4-1.3S20.3 15 22 15"/><path d="M2 19.5c1.7 0 1.7-1.3 3.3-1.3s1.7 1.3 3.4 1.3 1.7-1.3 3.3-1.3 1.7 1.3 3.3 1.3 1.7-1.3 3.4-1.3 1.6 1.3 3.3 1.3"/><circle cx="15.5" cy="5" r="2"/><path d="M6 12l4-4.5 3 2.5 3.5-1"/>'),
+    angle: svg('<path d="M4 20h16M4 20L15 5"/><path d="M10 20a6 6 0 0 0-2.2-4.6"/>'),
     chevron: svg('<path d="M9 6l6 6-6 6"/>', 'icon chev'),
     left: svg('<path d="M15 6l-6 6 6 6"/>'),
     right: svg('<path d="M9 6l6 6-6 6"/>'),
@@ -92,7 +96,7 @@
   }
 
   function findExercise(id) {
-    return P.EXERCISES.find((e) => e.id === id) || (st().custom || []).find((e) => e.id === id);
+    return P.EXERCISES.find((e) => e.id === id) || P.POOL.find((e) => e.id === id) || (st().custom || []).find((e) => e.id === id);
   }
 
   function longDate(k) {
@@ -103,7 +107,7 @@
 
   function parseRoute() {
     const h = (location.hash || '#hoy').slice(1).split('/');
-    const valid = ['hoy', 'registro', 'progreso', 'plan', 'ajustes', 'perfil'];
+    const valid = ['hoy', 'registro', 'pileta', 'progreso', 'plan', 'ajustes', 'perfil'];
     return { name: valid.includes(h[0]) ? h[0] : 'hoy', sub: h[1] || '' };
   }
 
@@ -159,7 +163,7 @@
     });
 
     if (route.name !== 'hoy') ui.hoyDate = null;
-    const views = { hoy: viewHoy, registro: viewRegistro, progreso: viewProgreso, plan: viewPlan, ajustes: viewAjustes, perfil: viewProfile };
+    const views = { hoy: viewHoy, registro: viewRegistro, pileta: viewPileta, progreso: viewProgreso, plan: viewPlan, ajustes: viewAjustes, perfil: viewProfile };
     appEl.innerHTML = views[route.name]();
 
     const routeKey = route.name + '/' + route.sub;
@@ -296,6 +300,15 @@
       </details>`;
   }
 
+  function poolLink(s) {
+    const unlocked = Plan.poolUnlocked(s, Plan.context(s));
+    const week = Plan.poolDaysThisWeek(s);
+    const sub = unlocked
+      ? `Esta semana: ${week} ${week === 1 ? 'día' : 'días'} · lo ideal son 2–3`
+      : 'Ejercicios en el agua para complementar tu plan';
+    return `<a class="card cta pool-cta" href="#pileta">${I.pileta}<span><b>Pileta</b><small>${sub}</small></span>${I.chevron}</a>`;
+  }
+
   // ─────────────────────────── HOY ───────────────────────────
   function ring(pct) {
     const r = 30, c = 2 * Math.PI * r;
@@ -357,7 +370,7 @@
     return `<li class="ex${full ? ' done' : ''}">
       <button class="count" style="--p:${p}" data-action="count" data-key="${esc(key)}" aria-label="${esc(label)}">${counter}</button>
       <button class="ex-main" data-action="toggle-ex" data-key="${esc(key)}" aria-expanded="${open}">
-        <span class="ex-text"><span class="ex-name">${esc(ex.name)}${it.optional ? ' <span class="tag">opcional</span>' : ''}</span><span class="ex-dose">${esc(ex.dose || '')}</span></span>
+        <span class="ex-text"><span class="ex-name">${esc(ex.name)}${it.optional ? ' <span class="tag">opcional</span>' : ''}</span><span class="ex-dose">${it.extra ? `<b class="depth">${esc(it.extra)}</b> · ` : ''}${esc(ex.dose || '')}</span></span>
         ${I.chevron}
       </button>
       <div class="ex-detail"${open ? '' : ' hidden'}>${detail}</div>
@@ -410,6 +423,7 @@
     const canPrev = key > D.addDays(today, -MAX_DAYS_BACK);
     const bothItems = d.both.slice().sort(byOptional);
     const prompts = isToday ? Plan.orthoPrompts(s, ctx) : [];
+    const pendingCount = Plan.allItems(d).filter((i) => !i.optional && i.count < i.perDay).length;
     const advice = isToday ? Plan.phaseAdvice(s, ctx) : [];
     const bothSub = !ctx.sameDate && !ctx.samePhase
       ? `Trabajan las dos rodillas a la vez, así que van al ritmo de la ${esc(ctx.recent.name)} (operada más tarde).`
@@ -446,7 +460,9 @@
         <ul>${prec.map((p) => `<li class="${p.level}">${p.side ? `<b>${esc(sideName(p.side))}:</b> ` : ''}${esc(p.text)}</li>`).join('')}</ul>
       </details>
 
-      <p class="section-sub how-to">Toca el círculo cada vez que completes una sesión, y el nombre para ver cómo se hace.</p>
+      ${pendingCount ? `<button class="btn primary big session-btn" data-action="session-start" data-kind="land">${I.play}Empezar sesión guiada <small>${pendingCount} ${pendingCount === 1 ? 'ejercicio' : 'ejercicios'}</small></button>`
+        : Plan.allItems(d).some((i) => !i.optional) ? `<p class="all-done">${I.check}Has hecho todo lo de ${isToday ? 'hoy' : 'ese día'}</p>` : ''}
+      <p class="section-sub how-to">La sesión te lleva de un ejercicio a otro con el temporizador. También puedes tocar el círculo de cada ejercicio cuando lo hagas, y el nombre para ver cómo se hace.</p>
 
       ${bothItems.length || d.bothWaiting.length ? `<section>
         <h2>Con las dos piernas</h2>
@@ -457,6 +473,7 @@
 
       ${d.knees.map((sec) => kneeSection(sec, ctx)).join('')}
 
+      ${isToday ? poolLink(s) : ''}
       <a class="card redflag-link" href="#plan/alarmas">${I.phone}<span><b>Señales de alarma</b><small>Cuándo llamar a tu médico o a urgencias</small></span>${I.chevron}</a>
     `;
   }
@@ -493,6 +510,7 @@
         </label>
       </div>
       <p class="field-hint">Extensión: los grados que le faltan para estar totalmente recta (0 = recta).</p>
+      ${kc.presurgery ? '' : `<button type="button" class="btn ghost small gonio-btn" data-action="gonio-open" data-side="${side}">${I.angle}Medir con el móvil</button>`}
     </fieldset>`;
   }
 
@@ -867,6 +885,83 @@
     `;
   }
 
+  // ─────────────────────────── PILETA ───────────────────────────
+  function poolSafetyCard(s) {
+    const t = s.pool.temp;
+    const tempNote = t < 30
+      ? `Tu pileta está a unos ${t} °C: sirve, aunque para rehabilitación lo ideal es 30–34 °C. Empieza caminando 5 minutos para entrar en calor y sal si tiritas.`
+      : t > 35 ? `A ${t} °C el agua está muy caliente: haz sesiones más cortas y bebe agua.` : `Tu pileta está a unos ${t} °C: buena temperatura para rehabilitación.`;
+    return `<details class="card tip" id="seguridad">
+      <summary>${I.alert}<span>Seguridad en la pileta</span>${I.chevron}</summary>
+      <ul class="bullets">${P.POOL_SAFETY.map((x) => `<li>${esc(x)}</li>`).join('')}<li>${esc(tempNote)}</li></ul>
+    </details>`;
+  }
+
+  function poolConfigCard(s) {
+    const p = s.pool;
+    const chk = (key, label, on) => `<label class="switch-row small"><input type="checkbox" data-pool="${key}"${on ? ' checked' : ''}><span>${label}</span></label>`;
+    return `<details class="card" id="mi-pileta">
+      <summary class="pool-summary">${I.ajustes}<span><b>Mi pileta</b></span>${I.chevron}</summary>
+      <p class="section-sub">Con esto la app te dice dónde hacer cada ejercicio.</p>
+      ${chk('pecho', 'Una zona donde el agua me llega al pecho', p.depths.pecho)}
+      ${chk('cuello', 'Una zona más honda (el agua casi al cuello)', p.depths.cuello)}
+      ${chk('ombligo', 'Una zona baja (el agua al ombligo)', p.depths.ombligo)}
+      ${chk('escalones', 'Escalones o escalera para sentarme y subir', p.escalones)}
+      <label class="field"><span class="field-label">Temperatura del agua</span>
+        <span class="input-unit"><input type="number" inputmode="numeric" data-pool="temp" min="10" max="40" value="${p.temp}"><span>°C</span></span></label>
+      ${p.cleared ? '<button class="btn ghost small danger-text" data-action="pool-lock">Bloquear la pileta (si ya no tengo autorización)</button>' : ''}
+    </details>`;
+  }
+
+  function viewPileta() {
+    const s = st();
+    const d = Plan.poolDaily(s);
+    const ctx = d.ctx;
+    const head = `<header class="page-head">
+        <h1>Pileta</h1>
+        <p class="section-sub">Ejercicios en el agua para complementar tu plan, no para sustituirlo: 2–3 veces por semana, 20–40 minutos. El agua te sostiene parte del peso y frena los movimientos bruscos.</p>
+      </header>`;
+
+    if (!d.unlocked) {
+      const reCheck = s.pool.cleared;
+      return `${head}
+        <section class="card prompt k-${ctx.recent.side}">
+          <h2>Antes de meterte en el agua</h2>
+          ${reCheck ? alertCard({ level: 'warn', text: 'Una de tus rodillas se ha operado después de la última confirmación. Vuelve a confirmarlo cuando su herida esté curada.' }) : ''}
+          <ul class="bullets">
+            <li>Las heridas de <b>las dos rodillas</b> tienen que estar cerradas del todo: sin puntos ni grapas, sin costras y secas.</li>
+            <li>Tu cirujano tiene que haberte dado el visto bueno para meterte en el agua.</li>
+            <li>Los apósitos «impermeables» no sirven para sumergirse.</li>
+          </ul>
+          <label class="switch-row"><input type="checkbox" id="pool-clear-check"><span>Las heridas de mis dos rodillas están cerradas y mi cirujano me ha autorizado a meterme en la pileta.</span></label>
+          <button class="btn primary big" data-action="pool-clear">Desbloquear la pileta</button>
+        </section>
+        ${poolSafetyCard(s)}
+        ${poolConfigCard(s)}`;
+    }
+
+    const week = Plan.poolDaysThisWeek(s);
+    const pending = Plan.allItems(d).filter((i) => i.count < i.perDay).length;
+    const bothItems = d.both.slice();
+    const soon = ctx.knees.some((k) => !k.presurgery && k.day < 14);
+    return `${head}
+      <div class="pool-week"><b>${week}</b> ${week === 1 ? 'día' : 'días'} de pileta esta semana <small>(lo ideal son 2–3)</small></div>
+      ${soon ? alertCard({ level: 'warn', text: 'Una de tus rodillas se operó hace menos de 2 semanas: asegúrate de que su herida está curada del todo antes de meterte.' }) : ''}
+      ${pending ? `<button class="btn primary big session-btn" data-action="session-start" data-kind="pool">${I.play}Empezar sesión de pileta <small>${pending} ${pending === 1 ? 'ejercicio' : 'ejercicios'}</small></button>`
+        : `<p class="all-done">${I.check}Has hecho toda la sesión de hoy</p>`}
+      <p class="section-sub how-to">Cada ejercicio dice dónde hacerlo. Empieza siempre caminando unos minutos.</p>
+      ${bothItems.length || d.bothWaiting.length ? `<section>
+        <h2>Con las dos piernas</h2>
+        <p class="section-sub">${!ctx.sameDate && !ctx.samePhase ? `De pie en el agua apoyan las dos piernas: van al ritmo de la ${esc(ctx.recent.name)}.` : 'De pie en el agua apoyan las dos piernas.'}</p>
+        ${bothItems.length ? `<ul class="ex-list">${bothItems.map(exerciseRow).join('')}</ul>` : ''}
+        ${waitingList(d.bothWaiting, null)}
+      </section>` : ''}
+      ${d.knees.map((sec) => kneeSection(sec, ctx)).join('')}
+      ${poolSafetyCard(s)}
+      ${poolConfigCard(s)}
+    `;
+  }
+
   // ─────────────────────────── AJUSTES ───────────────────────────
   const KNEE_TARGET = { ambas: 'las dos piernas', izq: 'pierna izquierda', der: 'pierna derecha' };
 
@@ -1127,31 +1222,43 @@
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
 
+  /** Ejercicios del día en tierra y en la pileta (para marcar, el temporizador y la sesión). */
   function findItem(key, dateKey) {
-    return Plan.allItems(Plan.daily(st(), dateKey || hoyKey())).find((x) => x.key === key);
+    const dk = dateKey || hoyKey();
+    const list = key.indexOf('agua-') === 0 ? Plan.allItems(Plan.poolDaily(st(), dk)) : Plan.allItems(Plan.daily(st(), dk));
+    return list.find((x) => x.key === key);
   }
+
+  /** Prepara el temporizador de un ejercicio (en su propia ventana o dentro de una sesión guiada). */
+  function createTimer(it, dateKey, inSession) {
+    stopInterval();
+    const t = it.ex.timer;
+    timer = {
+      ex: it.ex, key: it.key, dateKey, side: it.side, inSession: !!inSession,
+      work: t.work * 1000, rest: (t.rest || 0) * 1000, reps: t.reps || 1,
+      workLabel: t.workLabel || (t.work <= 60 ? 'Aguanta' : 'En marcha'),
+      restLabel: t.restLabel || 'Descansa',
+      rep: 1, phase: 'ready', remaining: t.work * 1000, endAt: 0, interval: null, lastTick: null, wake: null
+    };
+  }
+
+  const timerMarkup = () => `
+        <div class="t-phase" id="t-phase"></div>
+        <div class="t-time" id="t-time"></div>
+        <div class="t-rep" id="t-rep"></div>
+        <div class="t-actions" id="t-actions"></div>`;
 
   function openTimer(key) {
     const dateKey = hoyKey();
     const it = findItem(key, dateKey);
     if (!it || !it.ex.timer) return;
-    const ex = it.ex;
-    const t = ex.timer;
-    timer = {
-      ex, key, dateKey, side: it.side, work: t.work * 1000, rest: (t.rest || 0) * 1000, reps: t.reps || 1,
-      workLabel: t.workLabel || (t.work <= 60 ? 'Aguanta' : 'En marcha'),
-      restLabel: t.restLabel || 'Descansa',
-      rep: 1, phase: 'ready', remaining: t.work * 1000, endAt: 0, interval: null, lastTick: null, wake: null
-    };
+    createTimer(it, dateKey, false);
     modalRoot.innerHTML = `<div class="modal-backdrop" data-action="timer-close">
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="t-title">
-        <h2 id="t-title">${esc(ex.name)}</h2>
+        <h2 id="t-title">${esc(it.ex.name)}</h2>
         ${it.side ? `<p class="t-side k-${it.side}"><i class="kdot"></i>${esc(sideName(it.side))}</p>` : ''}
-        <p class="t-dose">${esc(ex.dose || '')}</p>
-        <div class="t-phase" id="t-phase"></div>
-        <div class="t-time" id="t-time"></div>
-        <div class="t-rep" id="t-rep"></div>
-        <div class="t-actions" id="t-actions"></div>
+        <p class="t-dose">${esc(it.ex.dose || '')}</p>
+        ${timerMarkup()}
         <p class="t-note">No bloquees el móvil mientras dura: con la pantalla apagada los avisos pueden no sonar.</p>
       </div></div>`;
     document.body.classList.add('modal-open');
@@ -1166,6 +1273,7 @@
     const timeEl = document.getElementById('t-time');
     const repEl = document.getElementById('t-rep');
     const actEl = document.getElementById('t-actions');
+    if (!phaseEl || !actEl) return;
     const running = !!timer.interval;
     const labels = { ready: 'Preparado/a', work: timer.workLabel, rest: timer.restLabel, done: '¡Hecho!' };
     phaseEl.textContent = (timer.paused ? 'En pausa · ' : '') + labels[timer.phase];
@@ -1174,13 +1282,18 @@
     repEl.textContent = timer.reps > 1 && timer.phase !== 'done' ? `Repetición ${timer.rep} de ${timer.reps}` : '';
 
     const state = timer.phase === 'done' ? 'done' : running ? 'running' : timer.phase === 'ready' ? 'ready' : 'paused';
-    if (actEl.dataset.state !== state) {
-      actEl.dataset.state = state;
-      actEl.innerHTML = state === 'done'
-        ? `<button class="btn primary big" data-action="timer-done">${I.check}Marcar como hecho</button><button class="btn ghost" data-action="timer-close">Cerrar</button>`
-        : `<button class="btn primary big" data-action="${running ? 'timer-pause' : 'timer-start'}">${running ? 'Pausar' : state === 'paused' ? 'Continuar' : 'Empezar'}</button>
-           <div class="t-secondary"><button class="btn ghost" data-action="timer-reset">Reiniciar</button><button class="btn ghost" data-action="timer-close">Cerrar</button></div>`;
+    if (actEl.dataset.state === state) return;
+    actEl.dataset.state = state;
+    const main = `<button class="btn primary big" data-action="${running ? 'timer-pause' : 'timer-start'}">${running ? 'Pausar' : state === 'paused' ? 'Continuar' : 'Empezar el temporizador'}</button>`;
+    if (timer.inSession) {
+      // En la sesión guiada, los botones de abajo (Hecho / Siguiente) hacen el resto
+      actEl.innerHTML = state === 'done' ? '' : main + (state === 'ready' ? '' : '<button class="btn ghost" data-action="timer-reset">Reiniciar</button>');
+      return;
     }
+    actEl.innerHTML = state === 'done'
+      ? `<button class="btn primary big" data-action="timer-done">${I.check}Marcar como hecho</button><button class="btn ghost" data-action="timer-close">Cerrar</button>`
+      : `${main}
+         <div class="t-secondary"><button class="btn ghost" data-action="timer-reset">Reiniciar</button><button class="btn ghost" data-action="timer-close">Cerrar</button></div>`;
   }
 
   function timerTick() {
@@ -1199,6 +1312,7 @@
           timer.phase = 'done';
           stopInterval();
           beep(880, 0.15); beep(880, 0.15, 0.25); beep(1175, 0.3, 0.5); buzz([200, 100, 200, 100, 300]);
+          if (timer.inSession) setTimeout(sessionTimerDone, 0);
           break;
         }
         if (timer.rest > 0) {
@@ -1255,6 +1369,285 @@
     timer = null;
     modalRoot.innerHTML = '';
     document.body.classList.remove('modal-open');
+  }
+
+  /** Pone el contenido de la ventana; si ya estaba abierta, sin repetir la animación de entrada. */
+  function setModal(html) {
+    const again = !!modalRoot.firstElementChild;
+    modalRoot.innerHTML = html;
+    if (again && modalRoot.firstElementChild) modalRoot.firstElementChild.classList.add('still');
+  }
+
+  // ─────────────────────────── MEDIR CON EL MÓVIL ───────────────────────────
+  // Paso a paso: (permiso en iPhone) → móvil sobre el muslo → móvil sobre la espinilla → resultado.
+  let gonio = null; // { side, field, step, samples, thigh, result, countdown, timers }
+  const GONIO_DELAY = 3; // segundos para colocar el móvil y que quede quieto
+
+  function gonioDiagram(on) {
+    // Pierna doblada vista de lado; el rectángulo es el móvil y la flecha, hacia dónde va su parte de arriba.
+    const phone = on === 'thigh'
+      ? '<rect x="48" y="24" width="50" height="10" rx="3" class="g-phone"/><path d="M100 29l-7-5v10z" class="g-arrow"/>'
+      : '<rect x="125" y="62" width="10" height="46" rx="3" class="g-phone"/><path d="M130 112l-5-7h10z" class="g-arrow"/>';
+    return `<svg class="g-diagram" viewBox="0 0 170 150" aria-hidden="true">
+      <line x1="14" y1="40" x2="118" y2="40" class="g-leg"/>
+      <line x1="118" y1="40" x2="118" y2="132" class="g-leg"/>
+      <line x1="118" y1="132" x2="146" y2="132" class="g-leg"/>
+      <circle cx="118" cy="40" r="6" class="g-knee"/>
+      ${phone}
+      <text x="40" y="58" class="g-label">muslo</text>
+      <text x="58" y="100" class="g-label">espinilla</text>
+    </svg>`;
+  }
+
+  function openGonio(side, field) {
+    gonio = { side, field: field || 'flex', samples: [], thigh: null, result: null, countdown: 0, timers: [] };
+    gonio.step = Sensors.needsPermission() ? 'perm' : 'thigh';
+    document.body.classList.add('modal-open');
+    if (gonio.step === 'thigh') gonioListen();
+    renderGonio();
+  }
+
+  function onOrientation(e) {
+    if (!gonio || e.beta == null) return;
+    gonio.samples.push({ t: performance.now(), beta: e.beta, gamma: e.gamma || 0 });
+    if (gonio.samples.length > 400) gonio.samples.splice(0, 200);
+  }
+
+  function gonioListen() {
+    window.addEventListener('deviceorientation', onOrientation);
+    gonio.timers.push(setTimeout(() => {
+      if (gonio && !gonio.samples.length) { gonio.step = 'nosensor'; renderGonio(); }
+    }, 2500));
+    gonio.timers.push(setInterval(updateGonioLive, 150));
+  }
+
+  function gonioStop() {
+    window.removeEventListener('deviceorientation', onOrientation);
+    if (gonio) gonio.timers.forEach((t) => { clearTimeout(t); clearInterval(t); });
+  }
+
+  function gonioNow() {
+    const now = performance.now();
+    return Sensors.summarize(gonio.samples, now, 400, 0);
+  }
+
+  function updateGonioLive() {
+    if (!gonio) return;
+    const live = document.getElementById('g-live');
+    const warn = document.getElementById('g-warn');
+    const cur = gonioNow();
+    if (!live || !cur) return;
+    if (gonio.step === 'thigh') live.textContent = `Inclinación: ${Math.round(cur.beta)}°`;
+    if (gonio.step === 'shin' && gonio.thigh !== null) live.textContent = `${Sensors.kneeAngle(gonio.thigh, cur.beta)}°`;
+    if (warn) warn.textContent = Math.abs(cur.gamma) > 30 ? 'Gira el móvil para que quede recto a lo largo de la pierna.' : '';
+  }
+
+  /** Cuenta atrás para colocar el móvil; luego se toma la media del último segundo. */
+  function gonioCapture(next) {
+    if (!gonio || gonio.countdown) return;
+    gonio.countdown = GONIO_DELAY;
+    renderGonio();
+    const tick = () => {
+      if (!gonio) return;
+      gonio.countdown--;
+      if (gonio.countdown > 0) { beep(660, 0.06); renderGonio(); gonio.timers.push(setTimeout(tick, 1000)); return; }
+      const m = Sensors.summarize(gonio.samples, performance.now(), 1000, 0);
+      if (!m) { gonio.step = 'nosensor'; renderGonio(); return; }
+      if (m.spread > 6) { gonio.unstable = true; beep(330, 0.25); renderGonio(); return; }
+      gonio.unstable = false;
+      beep(988, 0.15); buzz(80);
+      next(m.beta);
+      renderGonio();
+    };
+    gonio.timers.push(setTimeout(tick, 1000));
+  }
+
+  function renderGonio() {
+    if (!gonio) return;
+    const what = gonio.field === 'flex' ? 'flexión' : 'extensión';
+    const fieldToggle = `<div class="segmented g-field" role="group" aria-label="Qué medir">
+        <button data-action="gonio-field" data-field="flex" aria-pressed="${gonio.field === 'flex'}">Flexión</button>
+        <button data-action="gonio-field" data-field="ext" aria-pressed="${gonio.field === 'ext'}">Extensión</button>
+      </div>`;
+    const counting = gonio.countdown > 0;
+    const unstable = gonio.unstable ? '<p class="g-warn">El móvil se movió: vuelve a intentarlo manteniéndolo quieto.</p>' : '';
+    let body = '';
+    if (gonio.step === 'perm') {
+      body = `<p>Para medir, la app necesita leer la inclinación del móvil.</p>
+        <button class="btn primary big" data-action="gonio-perm">Permitir el uso de los sensores</button>`;
+    } else if (gonio.step === 'nosensor') {
+      body = `${alertCard({ level: 'warn', text: 'Este navegador no da acceso a los sensores del móvil (o se ha denegado el permiso). Abre la app en el móvil, desde la pantalla de inicio, o pide a tu fisio que te mida con un goniómetro.' })}`;
+    } else if (gonio.step === 'thigh') {
+      body = `${gonioDiagram('thigh')}
+        <ol class="steps">
+          <li>${gonio.field === 'flex' ? 'Dobla la rodilla todo lo que puedas, sin pasar de tu límite,' : 'Estira la rodilla todo lo que puedas'} y quédate quieto/a.</li>
+          <li>Toca <b>Medir el muslo</b> y apoya el móvil a lo largo del muslo, encima, con la pantalla hacia fuera y la parte de arriba hacia la rodilla.</li>
+        </ol>
+        <p class="g-live" id="g-live"></p><p class="g-warn" id="g-warn"></p>${unstable}
+        <button class="btn primary big" data-action="gonio-thigh"${counting ? ' disabled' : ''}>${counting ? `Quieto/a… ${gonio.countdown}` : 'Medir el muslo'}</button>`;
+    } else if (gonio.step === 'shin') {
+      body = `${gonioDiagram('shin')}
+        <ol class="steps">
+          <li><b>Sin mover la pierna</b>, toca <b>Medir la espinilla</b> y apoya el móvil a lo largo de la espinilla, por delante, con la parte de arriba hacia el pie.</li>
+        </ol>
+        <p class="g-big" id="g-live"></p><p class="g-warn" id="g-warn"></p>${unstable}
+        <button class="btn primary big" data-action="gonio-shin"${counting ? ' disabled' : ''}>${counting ? `Quieto/a… ${gonio.countdown}` : 'Medir la espinilla'}</button>
+        <button class="btn ghost" data-action="gonio-retry">Volver a medir el muslo</button>`;
+    } else if (gonio.step === 'result') {
+      const r = gonio.result;
+      const extTxt = r <= 0 ? (r === 0 ? 'recta del todo' : `se pasa ${-r}° de recta`) : `le faltan ${r}° para estar recta`;
+      body = `<p class="g-result">${r}°</p>
+        <p class="g-result-sub">${gonio.field === 'flex' ? 'de flexión' : extTxt}</p>
+        <p class="section-sub">Es una medida aproximada (±5°). Para comparar, mide siempre igual: misma postura y el móvil en el mismo sitio.</p>
+        <button class="btn primary big" data-action="gonio-save">Guardar como ${what}</button>
+        <button class="btn ghost" data-action="gonio-retry">Repetir</button>`;
+    }
+    setModal(`<div class="modal-backdrop">
+      <div class="modal gonio" role="dialog" aria-modal="true" aria-labelledby="g-title">
+        <div class="s-top"><span class="t-side k-${gonio.side}"><i class="kdot"></i>${esc(sideName(gonio.side))}</span><button class="link" data-action="gonio-close">Cerrar</button></div>
+        <h2 id="g-title">Medir la ${what} con el móvil</h2>
+        ${gonio.step === 'thigh' || gonio.step === 'result' ? fieldToggle : ''}
+        ${body}
+      </div></div>`);
+    updateGonioLive();
+  }
+
+  function closeGonio() {
+    gonioStop();
+    gonio = null;
+    modalRoot.innerHTML = '';
+    document.body.classList.remove('modal-open');
+  }
+
+  // ─────────────────────────── SESIÓN GUIADA ───────────────────────────
+  // Recorre uno a uno los ejercicios que faltan del día: cada «Hecho» suma una sesión.
+  let session = null; // { kind, dateKey, keys, i, marked: {}, wake }
+
+  /** Ejercicios pendientes en un orden práctico: tumbado/sentado → de pie → hielo al final (pileta: caminar primero). */
+  function sessionKeys(kind, dateKey) {
+    const items = kind === 'pool' ? Plan.allItems(Plan.poolDaily(st(), dateKey)) : Plan.allItems(Plan.daily(st(), dateKey));
+    const rank = { none: 0, partial: 1, full: 2 };
+    return items
+      .map((it, idx) => ({ it, idx }))
+      .filter(({ it }) => !it.optional && it.count < it.perDay)
+      .sort((a, b) => {
+        // En la pileta: primero caminar para entrar en calor
+        if (kind === 'pool') {
+          const wa = a.it.ex.id === 'agua-caminar' ? 0 : 1, wb = b.it.ex.id === 'agua-caminar' ? 0 : 1;
+          if (wa !== wb) return wa - wb;
+          // Agrupar por zona para no ir y volver: de pie → escalones → parte honda
+          const zone = { escalones: 1, hondo: 2 };
+          const za = zone[a.it.ex.depth] || 0, zb = zone[b.it.ex.depth] || 0;
+          return za !== zb ? za - zb : a.idx - b.idx;
+        }
+        const ha = a.it.ex.id === 'hielo' ? 1 : 0, hb = b.it.ex.id === 'hielo' ? 1 : 0;
+        if (ha !== hb) return ha - hb;
+        const la = rank[a.it.ex.load || 'none'], lb = rank[b.it.ex.load || 'none'];
+        return la !== lb ? la - lb : a.idx - b.idx;
+      })
+      .map(({ it }) => it.key);
+  }
+
+  function openSession(kind) {
+    const dateKey = hoyKey();
+    const keys = sessionKeys(kind, dateKey);
+    if (!keys.length) { toast('No te queda nada pendiente'); return; }
+    session = { kind, dateKey, keys, i: 0, marked: {}, wake: null };
+    try {
+      if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { if (session) session.wake = w; else w.release(); }).catch(() => {});
+    } catch (e) { /* nada */ }
+    document.body.classList.add('modal-open');
+    renderSession();
+  }
+
+  function sessionItem() {
+    return findItem(session.keys[session.i], session.dateKey);
+  }
+
+  function renderSession() {
+    if (!session) return;
+    let it = sessionItem();
+    // Si un ejercicio ya no está (lo ocultaste, por ejemplo), pasar al siguiente
+    while (!it && session.i < session.keys.length - 1) { session.i++; it = sessionItem(); }
+    if (!it) { renderSessionEnd(); return; }
+    const n = session.keys.length;
+    const marked = !!session.marked[it.key];
+    const ex = it.ex;
+    const pct = Math.round((session.i / n) * 100);
+    const notes = (it.notes || []).map((x) => alertCard({ level: 'warn', text: x.text, side: x.side })).join('');
+    const how = ex.how ? `<ol class="steps">${ex.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : (ex.notes ? `<p>${esc(ex.notes)}</p>` : '');
+    if (ex.timer) createTimer(it, session.dateKey, true); else { stopInterval(); timer = null; }
+    if (timer && marked) timer.phase = 'done';
+    setModal(`<div class="modal-backdrop session-backdrop">
+      <div class="modal session" role="dialog" aria-modal="true" aria-labelledby="s-title">
+        <div class="s-top">
+          <span>${session.kind === 'pool' ? 'Sesión de pileta' : 'Sesión guiada'} · ${session.i + 1} de ${n}</span>
+          <button class="link" data-action="session-end">Terminar</button>
+        </div>
+        <div class="s-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${session.i}"><i style="width:${pct}%"></i></div>
+        <h2 id="s-title">${esc(ex.name)}</h2>
+        ${it.side ? `<p class="t-side k-${it.side}"><i class="kdot"></i>${esc(sideName(it.side))}</p>` : ''}
+        <p class="t-dose">${it.extra ? `<b>${esc(it.extra)}</b> · ` : ''}${esc(ex.dose || '')}${it.perDay > 1 ? ` · vez ${Math.min(it.count + (marked ? 0 : 1), it.perDay)} de ${it.perDay} hoy` : ''}</p>
+        <details class="s-how"${ex.timer ? '' : ' open'}><summary>Cómo se hace</summary>${how}${notes}${ex.caution ? alertCard({ level: 'info', text: ex.caution }) : ''}</details>
+        ${ex.timer ? timerMarkup() : ''}
+        ${marked ? '<p class="s-marked">✓ Marcado como hecho</p>' : ''}
+        <div class="s-nav">
+          <button class="btn ghost" data-action="session-prev"${session.i === 0 ? ' disabled' : ''}>Anterior</button>
+          <button class="btn ghost" data-action="session-skip">Saltar</button>
+          <button class="btn primary" data-action="session-done">${marked ? 'Siguiente' : `${I.check}Hecho`}</button>
+        </div>
+      </div></div>`);
+    if (timer) updateTimerUI();
+  }
+
+  /** Marca el ejercicio actual (una sola vez por sesión). */
+  function sessionMark() {
+    const it = sessionItem();
+    if (!it || session.marked[it.key]) return;
+    incrementCount(it.key, it.perDay, false, session.dateKey);
+    session.marked[it.key] = true;
+  }
+
+  function sessionTimerDone() {
+    if (!session || !timer || !timer.inSession) return;
+    sessionMark();
+    const nav = modalRoot.querySelector('[data-action=session-done]');
+    if (nav) nav.textContent = 'Siguiente';
+    const box = modalRoot.querySelector('.t-actions');
+    if (box && !modalRoot.querySelector('.s-marked')) box.insertAdjacentHTML('afterend', '<p class="s-marked">✓ Marcado como hecho</p>');
+  }
+
+  function sessionGo(delta) {
+    stopInterval();
+    timer = null;
+    session.i += delta;
+    if (session.i < 0) session.i = 0;
+    if (session.i >= session.keys.length) renderSessionEnd(); else renderSession();
+  }
+
+  function renderSessionEnd() {
+    stopInterval();
+    timer = null;
+    const done = Object.keys(session.marked).length;
+    const n = session.keys.length;
+    const msg = done === n ? '¡Sesión completa! 💪' : done ? '¡Buen trabajo!' : 'Sesión terminada';
+    setModal(`<div class="modal-backdrop session-backdrop">
+      <div class="modal session" role="dialog" aria-modal="true" aria-labelledby="s-title">
+        <h2 id="s-title">${msg}</h2>
+        <p class="s-summary"><b>${done}</b> de ${n} ejercicios hechos.</p>
+        ${session.kind === 'land' && done ? '<p class="section-sub">Si notas la rodilla hinchada o caliente, termina con hielo y elevación.</p>' : ''}
+        <button class="btn primary big" data-action="session-close">Cerrar</button>
+      </div></div>`);
+  }
+
+  function sessionClose() {
+    stopInterval();
+    timer = null;
+    if (session && session.wake) { try { session.wake.release(); } catch (e) { /* nada */ } }
+    session = null;
+    modalRoot.innerHTML = '';
+    document.body.classList.remove('modal-open');
+    render();
   }
 
   // ─────────────────────────── Acciones ───────────────────────────
@@ -1390,6 +1783,66 @@
       location.hash = '#hoy';
       render();
     },
+    'pool-clear'() {
+      const box = document.getElementById('pool-clear-check');
+      if (!box || !box.checked) { toast('Marca la casilla para confirmarlo'); return; }
+      Store.update((s) => { s.pool.cleared = true; s.pool.clearedDate = D.todayKey(); });
+      toast('Pileta desbloqueada');
+      render();
+      window.scrollTo(0, 0);
+    },
+    'pool-lock'() {
+      if (!confirm('¿Bloquear la pileta? Tendrás que volver a confirmar la autorización para usarla.')) return;
+      Store.update((s) => { s.pool.cleared = false; delete s.pool.clearedDate; });
+      render();
+    },
+    'gonio-open'(el) { openGonio(el.dataset.side, 'flex'); },
+    'gonio-field'(el) { if (gonio) { gonio.field = el.dataset.field; renderGonio(); } },
+    async 'gonio-perm'() {
+      try {
+        const res = await Sensors.requestPermission();
+        if (!gonio) return;
+        gonio.step = res === 'granted' ? 'thigh' : 'nosensor';
+        if (gonio.step === 'thigh') gonioListen();
+      } catch (e) {
+        if (gonio) gonio.step = 'nosensor';
+      }
+      renderGonio();
+    },
+    'gonio-thigh'() { gonioCapture((beta) => { gonio.thigh = beta; gonio.step = 'shin'; }); },
+    'gonio-shin'() {
+      gonioCapture((beta) => {
+        gonio.result = Math.max(-20, Math.min(170, Sensors.kneeAngle(gonio.thigh, beta)));
+        gonio.step = 'result';
+      });
+    },
+    'gonio-retry'() {
+      if (!gonio) return;
+      Object.assign(gonio, { thigh: null, result: null, step: 'thigh', countdown: 0, unstable: false });
+      renderGonio();
+    },
+    'gonio-save'() {
+      if (!gonio || gonio.result === null) return;
+      const { side, field, result } = gonio;
+      closeGonio();
+      const input = document.querySelector(`#log-form [name="${side}-${field}"]`);
+      if (input) {
+        input.value = result;
+        saveLogForm(input.form);
+        toast(`Guardado: ${result}° de ${field === 'flex' ? 'flexión' : 'extensión'}`);
+      }
+    },
+    'gonio-close'() { closeGonio(); },
+    'session-start'(el) { openSession(el.dataset.kind || 'land'); },
+    'session-done'() {
+      if (!session) return;
+      sessionMark();
+      sessionGo(1);
+    },
+    'session-skip'() { if (session) sessionGo(1); },
+    'session-prev'() { if (session) sessionGo(-1); },
+    'session-end'() { if (session) renderSessionEnd(); },
+    'session-close'() { sessionClose(); },
     'timer-start'() { timerStart(); },
     'timer-pause'() { timerPause(); },
     'timer-reset'() { timerReset(); },
@@ -1447,6 +1900,24 @@
       const ph = P.PHASES.find((x) => String(x.id) === t.dataset.phase);
       const counts = details && details.querySelector('[data-counts]');
       if (ph && counts) counts.textContent = critCounts(st(), Plan.context(st()), ph);
+    } else if (t.dataset.pool) {
+      const key = t.dataset.pool;
+      Store.update((s) => {
+        if (key === 'temp') {
+          const v = parseInt(t.value, 10);
+          if (v >= 10 && v <= 40) s.pool.temp = v;
+        } else if (key === 'escalones') {
+          s.pool.escalones = t.checked;
+        } else {
+          s.pool.depths[key] = t.checked;
+        }
+      });
+      toast('Pileta actualizada');
+      const open = document.getElementById('mi-pileta');
+      const wasOpen = open && open.open;
+      render();
+      const again = document.getElementById('mi-pileta');
+      if (again && wasOpen) again.open = true;
     } else if (t.dataset.ortho) {
       const side = t.dataset.side, field = t.dataset.ortho, v = t.value;
       Store.update((s) => {
@@ -1521,10 +1992,17 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && timer) timerClose();
+    if (e.key === 'Escape' && gonio) closeGonio();
+    else if (e.key === 'Escape' && session) sessionClose();
+    else if (e.key === 'Escape' && timer) timerClose();
   });
 
-  window.addEventListener('hashchange', () => { if (timer) timerClose(); render(); });
+  window.addEventListener('hashchange', () => {
+    if (gonio) closeGonio();
+    if (session) { stopInterval(); timer = null; session = null; modalRoot.innerHTML = ''; document.body.classList.remove('modal-open'); }
+    if (timer) timerClose();
+    render();
+  });
 
   // Si la app queda abierta y cambia el día, refrescar al volver
   let lastDay = D.todayKey();
@@ -1550,7 +2028,7 @@
 
   // ─────────────────────────── Inicio ───────────────────────────
   tabbar.innerHTML = [
-    ['hoy', 'Hoy'], ['registro', 'Registro'], ['progreso', 'Progreso'], ['plan', 'Plan'], ['ajustes', 'Ajustes']
+    ['hoy', 'Hoy'], ['registro', 'Registro'], ['pileta', 'Pileta'], ['progreso', 'Progreso'], ['plan', 'Plan'], ['ajustes', 'Ajustes']
   ].map(([k, label]) => `<a href="#${k}" data-tab="${k}">${I[k]}<span>${label}</span></a>`).join('');
 
   render();

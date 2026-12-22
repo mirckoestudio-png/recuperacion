@@ -599,3 +599,59 @@ legend small { color: var(--text-2); font-weight: 500; }
 .ortho-line a { color: var(--warn-ink); text-decoration: none; font-weight: 600; }
 .ortho-knee { padding: 10px 0 4px 12px; border-left: 3px solid var(--knee); margin: 0 0 14px; }
 .ortho-knee > b { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+
+/* ───────────── v2.3: sesión guiada ───────────── */
+.session-btn { margin: 4px 0 6px; flex-wrap: wrap; }
+.session-btn small { font-weight: 500; opacity: .85; }
+.session-btn .icon { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.all-done { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--accent-strong); font-weight: 700; margin: 4px 0 6px; }
+.modal.session { max-height: 92vh; overflow-y: auto; text-align: left; }
+.modal.session h2 { justify-content: flex-start; font-size: 1.3rem; margin-top: 6px; }
+.modal.session .t-side, .modal.session .t-dose { justify-content: flex-start; text-align: left; }
+.modal.session .t-phase, .modal.session .t-time, .modal.session .t-rep { text-align: center; }
+.modal.session .t-time { font-size: clamp(3.2rem, 18vw, 4.6rem); }
+.s-top { display: flex; justify-content: space-between; align-items: center; font-size: .85rem; color: var(--text-2); }
+.s-bar { height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 8px 0 4px; }
+.s-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .25s ease; }
+.s-how { margin: 8px 0 4px; font-size: .93rem; }
+.s-how summary { color: var(--accent); font-weight: 600; padding: 6px 0; }
+.s-how .steps { margin-top: 6px; }
+.s-marked { text-align: center; color: var(--accent-strong); font-weight: 700; margin: 8px 0 0; }
+.s-nav { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px; margin-top: 16px; }
+.s-nav .btn { padding-left: 8px; padding-right: 8px; }
+.s-summary { font-size: 1.1rem; margin: 6px 0 14px; }
+
+/* ───────────── v2.3: medir con el móvil ───────────── */
+.gonio-btn { margin-top: 10px; }
+.modal.gonio { max-height: 92vh; overflow-y: auto; text-align: left; }
+.modal.gonio h2 { justify-content: flex-start; margin: 8px 0 10px; }
+.modal.gonio .btn.big { margin-top: 8px; }
+.modal.gonio .btn.ghost { width: 100%; margin-top: 8px; }
+.g-field { margin-bottom: 10px; }
+.g-diagram { display: block; width: 170px; height: 150px; margin: 4px auto 8px; }
+.g-leg { stroke: var(--text-2); stroke-width: 10; stroke-linecap: round; }
+.g-knee { fill: var(--surface); stroke: var(--text-2); stroke-width: 3; }
+.g-phone { fill: var(--accent); }
+.g-arrow { fill: var(--accent-strong); }
+.g-label { fill: var(--text-2); font: 11px var(--font); }
+.g-live { text-align: center; color: var(--text-2); min-height: 1.4em; margin: 6px 0 0; }
+.g-big { text-align: center; font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 1.2em; margin: 4px 0 0; }
+.g-warn { text-align: center; color: var(--warn-ink); font-size: .88rem; min-height: 1.2em; margin: 4px 0; }
+.g-result { text-align: center; font-size: 4rem; font-weight: 800; line-height: 1; margin: 10px 0 0; font-variant-numeric: tabular-nums; }
+.g-result-sub { text-align: center; color: var(--text-2); font-weight: 600; margin: 4px 0 12px; }
+
+/* ───────────── v2.3: pileta ───────────── */
+#tabbar a { max-width: 96px; font-size: .68rem; }
+#tabbar a .icon { width: 23px; height: 23px; }
+.pool-cta > .icon:first-child { color: var(--series-1); width: 26px; height: 26px; }
+.pool-week { font-size: .95rem; margin: 0 0 10px; }
+.pool-week b { font-size: 1.3rem; }
+.pool-week small { color: var(--text-2); }
+.ex-dose .depth { color: var(--series-1); font-weight: 700; }
+.switch-row.small { font-size: .93rem; padding: 6px 0; }
+.switch-row.small input { width: 20px; height: 20px; }
+.pool-summary { display: flex; align-items: center; gap: 10px; }
+.pool-summary span { flex: 1; }
+.pool-summary > .icon:first-child { color: var(--accent); }
+#mi-pileta[open] .pool-summary { margin-bottom: 8px; }
+.modal-backdrop.still, .modal-backdrop.still .modal { animation: none; }

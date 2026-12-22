@@ -791,6 +791,342 @@
     nose: 'No lo sé'
   };
 
+  /*
+   * Ejercicios en la pileta. Mismos campos que los de tierra, más:
+   *  depth  dónde hacerlo: 'auto' (según la carga), 'pecho', 'cuello', 'escalones' u 'hondo'
+   * La pileta solo se desbloquea con las heridas cerradas y la autorización del cirujano.
+   * De pie en el agua cargas menos peso (al pecho, más o menos un tercio), pero las dos
+   * piernas apoyan: por eso los ejercicios de pie piden carga en las dos rodillas.
+   */
+  var POOL = [
+    {
+      id: 'agua-caminar',
+      name: 'Caminar en el agua',
+      legs: 'both',
+      load: 'partial',
+      phases: [0, 1, 2, 3],
+      depth: 'auto',
+      perDay: 1,
+      dose: '8–10 min, hacia delante y hacia atrás',
+      timer: { work: 600 },
+      why: 'Practicas la marcha con mucho menos peso: el agua te sostiene y frena los movimientos bruscos. Además sirve para entrar en calor.',
+      how: [
+        'Pasos normales: apoya primero el talón y despega con los dedos.',
+        'Estira la rodilla al apoyar el talón y mueve los brazos como al caminar.',
+        'Las primeras veces, cerca del borde para poder agarrarte.'
+      ],
+      notes: { carga: 'Carga parcial: camina donde el agua te llega casi al cuello; ahí apoyas muy poco peso.' }
+    },
+    {
+      id: 'agua-lateral',
+      name: 'Pasos laterales',
+      legs: 'both',
+      load: 'partial',
+      phases: [0, 1, 2, 3],
+      depth: 'pecho',
+      perDay: 1,
+      dose: '3 × 1 min hacia cada lado',
+      timer: { work: 60, rest: 20, reps: 6 },
+      why: 'Fortalece los glúteos, que controlan que la rodilla no se vaya hacia dentro.',
+      how: [
+        'De lado al borde, da pasos laterales cortos sin cruzar los pies.',
+        'Rodillas un poco flexionadas y las puntas de los pies hacia delante.',
+        'Cambia de lado en cada repetición.'
+      ]
+    },
+    {
+      id: 'agua-cadera',
+      name: 'Pierna estirada adelante, atrás y al lado',
+      legs: 'both',
+      load: 'partial',
+      phases: [0, 1, 2, 3],
+      depth: 'pecho',
+      perDay: 1,
+      dose: '10 de cada movimiento con cada pierna',
+      why: 'Fortalece cadera y muslo sin cargar la rodilla: el agua hace de resistencia suave.',
+      how: [
+        'Agarrado/a al borde, apóyate en una pierna con la rodilla un poco flexionada.',
+        'Lleva la otra pierna estirada hacia delante, hacia atrás y hacia el lado, despacio.',
+        'Cambia de pierna.'
+      ]
+    },
+    {
+      id: 'agua-talones',
+      name: 'Elevación de talones',
+      legs: 'both',
+      load: 'partial',
+      phases: [0, 1, 2, 3],
+      depth: 'pecho',
+      perDay: 1,
+      dose: '3 series de 15',
+      why: 'Los gemelos ayudan a caminar mejor y a estabilizar la rodilla.',
+      how: [
+        'De pie, agarrado/a al borde.',
+        'Sube sobre las puntas de los dos pies, mantén 1–2 s y baja despacio.'
+      ]
+    },
+    {
+      id: 'agua-movilidad',
+      name: 'Doblar y estirar la rodilla en el escalón',
+      legs: 'one',
+      load: 'none',
+      phases: [1, 2, 3],
+      depth: 'escalones',
+      perDay: 1,
+      dose: '2 series de 15, despacio',
+      why: 'El agua templada relaja y ayuda a subir la pierna: es un buen momento para ganar flexión y extensión.',
+      how: [
+        'Siéntate en un escalón con el agua por encima de la rodilla.',
+        'Estira la rodilla despacio hasta dejarla recta, mantén 2 s.',
+        'Dóblala llevando el pie hacia atrás hasta notar tensión, mantén 2 s.'
+      ],
+      notes: { flex: 'No pases de {max}°.' }
+    },
+    {
+      id: 'agua-talon-gluteo',
+      name: 'Talón al glúteo de pie',
+      legs: 'one',
+      load: 'partial',
+      phases: [1, 2, 3],
+      depth: 'pecho',
+      perDay: 1,
+      dose: '3 series de 10',
+      why: 'Movilidad de la rodilla y activación suave de la parte de atrás del muslo.',
+      how: [
+        'De pie, agarrado/a al borde, apoyado/a en la otra pierna.',
+        'Dobla la rodilla llevando el talón hacia el glúteo y baja despacio.'
+      ],
+      notes: {
+        flex: 'No pases de {max}°.',
+        hamstring: 'Injerto de isquiotibiales: hazlo despacio y sin forzar (el agua hace resistencia).'
+      }
+    },
+    {
+      id: 'agua-minisentadilla',
+      name: 'Mini sentadilla',
+      legs: 'both',
+      load: 'partial',
+      phases: [0, 2, 3],
+      depth: 'pecho',
+      perDay: 1,
+      dose: '3 series de 10–15',
+      why: 'Fuerza en las dos piernas con mucha menos carga que en el suelo.',
+      how: [
+        'Agarrado/a al borde, pies a la anchura de los hombros.',
+        'Baja un poco (hasta 45°) y vuelve a subir apretando los glúteos.',
+        'Rodillas alineadas con los pies.'
+      ]
+    },
+    {
+      id: 'agua-pataleo',
+      name: 'Patada de crol agarrado/a al borde',
+      legs: 'both',
+      load: 'none',
+      phases: [0, 2, 3, 4, 5],
+      depth: 'pecho',
+      perDay: 1,
+      dose: '3 × 30 s',
+      timer: { work: 30, rest: 30, reps: 3, workLabel: 'Patea' },
+      why: 'Fortalece cuádriceps y cadera con la rodilla casi recta y sin apoyar peso.',
+      how: [
+        'Agárrate al borde con los brazos estirados y deja que el cuerpo flote (puedes usar una tabla o un churro).',
+        'Patea con las piernas casi rectas, con un movimiento corto que sale de la cadera.'
+      ],
+      caution: 'Nunca patada de braza (la «de rana»): gira y abre la rodilla.'
+    },
+    {
+      id: 'agua-equilibrio',
+      name: 'Equilibrio a una pierna en el agua',
+      legs: 'one',
+      load: 'partial',
+      phases: [2, 3, 4],
+      depth: 'pecho',
+      gate: { repairMinDay: 28 },
+      perDay: 1,
+      dose: '3 × 30 s',
+      timer: { work: 30, rest: 15, reps: 3 },
+      why: 'Reentrena el equilibrio con poca carga y sin miedo a caerte: el agua frena.',
+      how: [
+        'Cerca del borde, apóyate en esta pierna con la rodilla ligeramente flexionada.',
+        'Progresión: sin manos → ojos cerrados → moviendo los brazos dentro del agua.'
+      ]
+    },
+    {
+      id: 'agua-escalon',
+      name: 'Subir y bajar el escalón',
+      legs: 'one',
+      load: 'partial',
+      phases: [3, 4],
+      depth: 'escalones',
+      perDay: 1,
+      dose: '3 series de 10',
+      why: 'Fuerza de esta pierna en un gesto de todos los días, con el agua quitando peso.',
+      how: [
+        'De frente a un escalón de la pileta, agarrado/a a la barandilla.',
+        'Sube con esta pierna estirando por completo la rodilla y baja despacio.',
+        'La rodilla siempre alineada con el pie.'
+      ]
+    },
+    {
+      id: 'agua-sentadilla',
+      name: 'Sentadilla hasta 90°',
+      legs: 'both',
+      load: 'partial',
+      phases: [3, 4],
+      depth: 'pecho',
+      perDay: 1,
+      dose: '3 series de 12',
+      why: 'Más profundidad que la mini sentadilla, con el agua sosteniéndote.',
+      how: [
+        'Pies a la anchura de los hombros, agarrado/a al borde si lo necesitas.',
+        'Baja despacio hasta 90° y sube. Rodillas en línea con los pies.'
+      ],
+      notes: { repair: 'Sutura de menisco: no bajes de 90° hasta los 4 meses.' }
+    },
+    {
+      id: 'agua-zancadas',
+      name: 'Zancadas caminando',
+      legs: 'both',
+      load: 'partial',
+      phases: [3, 4, 5],
+      depth: 'pecho',
+      gate: { repairMinDay: 84 },
+      perDay: 1,
+      dose: '3 series de 10 pasos',
+      why: 'Fuerza y control a una pierna en un gesto dinámico, con menos impacto.',
+      how: [
+        'Da pasos largos bajando un poco el cuerpo.',
+        'La rodilla de delante alineada con el pie y sin pasar de la punta.',
+        'Empieza con pasos cortos.'
+      ],
+      notes: { repair: 'Sutura de menisco: zancadas cortas, sin bajar de 90°, hasta los 4 meses.' }
+    },
+    {
+      id: 'agua-pedaleo',
+      name: 'Pedaleo en lo hondo con churro',
+      legs: 'both',
+      load: 'none',
+      phases: [3, 4, 5],
+      depth: 'hondo',
+      gate: { repairMinDay: 42 },
+      needsFlex: 110,
+      perDay: 1,
+      dose: '5–8 min',
+      timer: { work: 480 },
+      why: 'Como la bici, pero sin apoyar: mejora la movilidad y el fondo físico.',
+      how: [
+        'En la parte más honda, con un churro bajo los brazos.',
+        'Pedalea como en una bici sin tocar el fondo, con movimientos amplios y suaves.'
+      ]
+    },
+    {
+      id: 'agua-crol',
+      name: 'Nadar crol',
+      legs: 'both',
+      load: 'none',
+      phases: [0, 3, 4, 5],
+      depth: 'hondo',
+      gate: { minDay: 56 },
+      perDay: 1,
+      dose: '10–20 min a ritmo suave',
+      timer: { work: 900, workLabel: 'Nada' },
+      why: 'Ejercicio completo y sin impacto para recuperar la forma física.',
+      how: [
+        'Patada de crol suave, con las piernas casi rectas.',
+        'Al llegar a la pared, gira y empújate con suavidad, sin doblar mucho la rodilla.',
+        'Descansa en el borde cuando lo necesites.'
+      ],
+      caution: 'Sin patada de braza ni volteretas en la pared.'
+    },
+    {
+      id: 'agua-trote',
+      name: 'Trote en el agua',
+      legs: 'both',
+      load: 'full',
+      phases: [4, 5],
+      depth: 'pecho',
+      gate: { minDay: 70 },
+      perDay: 1,
+      dose: '1 min trotando / 1 min caminando × 8',
+      timer: { work: 60, rest: 60, reps: 8, workLabel: 'Trota', restLabel: 'Camina' },
+      why: 'Prepara la vuelta a correr con mucho menos impacto que en el suelo.',
+      how: [
+        'Trota suave donde el agua te llega al pecho, con las rodillas algo más altas que al caminar.',
+        'Cuando no moleste, pasa a una zona con menos agua (por ejemplo, al ombligo) para cargar más.'
+      ]
+    },
+    {
+      id: 'agua-saltos',
+      name: 'Saltos suaves con las dos piernas',
+      legs: 'both',
+      load: 'full',
+      phases: [4, 5],
+      depth: 'pecho',
+      gate: { minDay: 84 },
+      perDay: 1,
+      dose: '3 series de 8',
+      why: 'Aprender a aterrizar bien, con el agua amortiguando el impacto.',
+      how: [
+        'Salta hacia arriba con las dos piernas.',
+        'Aterriza suave, con las rodillas flexionadas y alineadas con los pies (nunca hacia dentro).'
+      ]
+    },
+    {
+      id: 'agua-aletas',
+      name: 'Pataleo con aletas cortas',
+      legs: 'both',
+      load: 'none',
+      phases: [4, 5],
+      depth: 'pecho',
+      gate: { minDay: 84 },
+      perDay: 1,
+      dose: '3 × 1 min',
+      timer: { work: 60, rest: 30, reps: 3, workLabel: 'Patea' },
+      why: 'Más fuerza en cuádriceps y cadera que el pataleo sin aletas.',
+      how: [
+        'Con aletas cortas, patea agarrado/a al borde o con una tabla.',
+        'Piernas casi rectas, movimiento desde la cadera.'
+      ]
+    },
+    {
+      id: 'agua-desplazamientos',
+      name: 'Desplazamientos y cambios de dirección',
+      legs: 'both',
+      load: 'full',
+      phases: [5],
+      depth: 'pecho',
+      gate: { minDay: 140 },
+      perDay: 1,
+      dose: '5–8 min',
+      timer: { work: 480 },
+      why: 'Reentrenar los giros y frenadas, que es donde suele romperse el LCA, con el agua frenando.',
+      how: [
+        'Desplazamientos laterales rápidos y carrera hacia atrás.',
+        'Cambios de dirección suaves, primero a 45° y luego a 90°.',
+        'La rodilla siempre alineada con el pie.'
+      ]
+    }
+  ];
+
+  var POOL_DEPTHS = {
+    cuello: 'Agua casi al cuello',
+    pecho: 'Agua al pecho',
+    ombligo: 'Agua al ombligo',
+    escalones: 'En los escalones',
+    hondo: 'En la parte honda'
+  };
+
+  var POOL_SAFETY = [
+    'Entra y sal por la escalera, agarrado/a a la barandilla. Nunca saltando ni de cabeza.',
+    'Usa calzado de agua: el borde y los escalones resbalan.',
+    'Las primeras veces, mejor con alguien cerca.',
+    'Nada de patada de braza (la «de rana»), giros bruscos sobre una pierna ni empujarte fuerte de la pared con la rodilla muy doblada.',
+    'Si te duele, se hincha o notas la rodilla rara, para. Al salir, si está hinchada, hielo y elevación.',
+    'Bebe agua: en la pileta también se suda.',
+    'Si llevas el móvil para la sesión guiada, déjalo en un lugar seco (o en una funda impermeable) y con el volumen alto.',
+    'Si te operan de nuevo o se abre una herida, no te metas hasta que esté curada y te autoricen.'
+  ];
+
   // Indicaciones del cirujano para cada rodilla (se fijan en Ajustes)
   var CARGA = {
     sin: 'Sin apoyar',
@@ -810,6 +1146,9 @@
     RED_FLAGS: RED_FLAGS,
     TIPS: TIPS,
     MENISCUS: MENISCUS,
+    POOL: POOL,
+    POOL_DEPTHS: POOL_DEPTHS,
+    POOL_SAFETY: POOL_SAFETY,
     CARGA: CARGA,
     RODILLERA: RODILLERA,
     GRAFTS: GRAFTS
