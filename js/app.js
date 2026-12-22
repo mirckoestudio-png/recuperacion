@@ -17,7 +17,7 @@
   const modalRoot = document.getElementById('modal-root');
   const toastEl = document.getElementById('toast');
 
-  const VERSION = '2.3.0';
+  const VERSION = '2.3.1';
 
   // Estado de la interfaz (no se guarda)
   const ui = { expanded: {}, logDate: null, hoyDate: null, lastRoute: null };
@@ -1799,13 +1799,16 @@
     'gonio-open'(el) { openGonio(el.dataset.side, 'flex'); },
     'gonio-field'(el) { if (gonio) { gonio.field = el.dataset.field; renderGonio(); } },
     async 'gonio-perm'() {
-      try {
-        const res = await Sensors.requestPermission();
-        if (!gonio) return;
-        gonio.step = res === 'granted' ? 'thigh' : 'nosensor';
-        if (gonio.step === 'thigh') gonioListen();
-      } catch (e) {
-        if (gonio) gonio.step = 'nosensor';
+      let res = null;
+      try { res = await Sensors.requestPermission(); } catch (e) { res = 'error'; }
+      if (!gonio) return;
+      // Solo un «no» explícito corta aquí; con cualquier otra respuesta se intenta leer
+      // los sensores y, si en 2,5 s no llega nada, se explica cómo medir de otra forma.
+      if (res === 'denied') {
+        gonio.step = 'nosensor';
+      } else {
+        gonio.step = 'thigh';
+        gonioListen();
       }
       renderGonio();
     },
